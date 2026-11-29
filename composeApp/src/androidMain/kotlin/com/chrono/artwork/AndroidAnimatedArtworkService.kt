@@ -44,7 +44,7 @@ class AndroidAnimatedArtworkService(
             val albums = itunes.search(artist = queryArtist, album = queryAlbum, storefront = "us")
             val match = albums.firstOrNull()
                 ?: error("No matching album found for \"$queryAlbum\"")
-            fetchAndCacheAlbum(match.storefront, match.collectionId, match.collectionName)
+            fetchAndCacheAlbum(match.storefront, match.collectionId, match.name)
         }.onFailure { err ->
             _status.value = AnimatedArtworkStatus(isFetching = false, error = err.message ?: "Lookup failed")
         }
@@ -55,13 +55,14 @@ class AndroidAnimatedArtworkService(
             _status.value = AnimatedArtworkStatus(isFetching = true, message = "Parsing Apple Music URL...")
             val parsed = AppleMusicUrlParser.parse(urlOrId.trim())
             val album = itunes.lookup(parsed.albumId, parsed.storefront)
-            fetchAndCacheAlbum(album.storefront, album.collectionId, album.collectionName)
+                ?: error("Album not found for id ${parsed.albumId}")
+            fetchAndCacheAlbum(album.storefront, album.collectionId, album.name)
         }.onFailure { err ->
             _status.value = AnimatedArtworkStatus(isFetching = false, error = err.message ?: "Fetch failed")
         }
     }
 
-    private suspend fun fetchAndCacheAlbum(storefront: String, albumId: Long, title: String): String {
+    private suspend fun fetchAndCacheAlbum(storefront: String, albumId: String, title: String): String {
         _status.value = AnimatedArtworkStatus(isFetching = true, message = "Loading animated art for $title...")
         val metadata = metadataRepo.load(storefront, albumId)
         val editorial = metadata.forOrientation(ArtworkOrientation.PORTRAIT)

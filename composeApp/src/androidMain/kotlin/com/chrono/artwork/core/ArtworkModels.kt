@@ -119,10 +119,11 @@ data class ResolvedVideoVariant(
     val originalUrl: String,
     val directMp4Url: String?,
     val mp4Source: Mp4Source,
-    val downloadSupported: Boolean get() = !directMp4Url.isNullOrBlank(),
+) {
+    val downloadSupported: Boolean get() = !directMp4Url.isNullOrBlank()
     /** Prefer the local/direct MP4; fall back to HLS when no MP4 exists. */
-    val playbackUrl: String get() = directMp4Url ?: originalUrl,
-)
+    val playbackUrl: String get() = directMp4Url ?: originalUrl
+}
 
 /** A download request that can also be serialised into WorkManager input data. */
 data class ArtworkDownloadRequest(

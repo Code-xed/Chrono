@@ -61,7 +61,7 @@ class AnimatedArtworkDownloader(
         val key = request.cacheKey
 
         var lastError: Throwable? = null
-        repeat(MAX_ATTEMPTS) { attempt ->
+        for (attempt in 0 until MAX_ATTEMPTS) {
             ensureActive()
             if (attempt > 0) {
                 val backoff = RETRY_BASE_MS * (1L shl (attempt - 1))
