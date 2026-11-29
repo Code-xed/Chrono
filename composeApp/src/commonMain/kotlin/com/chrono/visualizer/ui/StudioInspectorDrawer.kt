@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chrono.shared.InspectorCategory
 import com.chrono.visualizer.engine.VisualizerMath
+import com.chrono.visualizer.model.BackdropScaleMode
 import com.chrono.visualizer.model.BackdropType
 import com.chrono.visualizer.model.BuiltinPresets
 import com.chrono.visualizer.model.EmblemStyle
@@ -603,6 +604,9 @@ private fun EmblemCategory(
             columns = 3,
             onSelect = { style -> onUpdateConfig { it.copy(emblemStyle = style) } }
         )
+        StudioToggle("Display Music Artwork", config.showMusicArtwork) { v ->
+            onUpdateConfig { it.copy(showMusicArtwork = v) }
+        }
         StudioToggle("Circular Artwork Crop", config.emblemCircularCrop) { v ->
             onUpdateConfig { it.copy(emblemCircularCrop = v) }
         }
@@ -732,6 +736,9 @@ private fun BackgroundCategory(
             columns = 2,
             onSelect = { b -> onUpdateConfig { it.copy(bgType = b) } }
         )
+        StudioToggle("Use Music Artwork as Backdrop", config.artworkAsBackdrop) { v ->
+            onUpdateConfig { it.copy(artworkAsBackdrop = v) }
+        }
         Button(
             onClick = onPickBackdropImage,
             modifier = Modifier.fillMaxWidth(),
@@ -740,6 +747,47 @@ private fun BackgroundCategory(
         ) {
             Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFF22D3EE))
             Text(" Upload Custom Backdrop Image", fontSize = 11.sp, color = Color.White)
+        }
+    }
+
+    CollapsibleSection("Image Sizing & Free Transform", initiallyExpanded = config.bgType == BackdropType.CUSTOM || config.artworkAsBackdrop) {
+        SegmentedPills(
+            options = BackdropScaleMode.entries.map { it to it.label },
+            selected = config.bgScaleMode,
+            columns = 2,
+            onSelect = { mode -> onUpdateConfig { it.copy(bgScaleMode = mode) } }
+        )
+        if (config.bgScaleMode == BackdropScaleMode.CUSTOM) {
+            Text(
+                text = "Tip: Drag or pinch directly on the canvas to pan & zoom.",
+                fontSize = 10.sp,
+                color = Color(0xFF22D3EE)
+            )
+            StudioSlider("Offset X", config.bgOffsetX, -1.5f, 1.5f, 0.02f) { v ->
+                onUpdateConfig { it.copy(bgOffsetX = v) }
+            }
+            StudioSlider("Offset Y", config.bgOffsetY, -1.5f, 1.5f, 0.02f) { v ->
+                onUpdateConfig { it.copy(bgOffsetY = v) }
+            }
+            StudioSlider("Scale X (Free Aspect)", config.bgCustomScaleX, 0.2f, 4.0f, 0.02f, unit = "x") { v ->
+                onUpdateConfig { it.copy(bgCustomScaleX = v) }
+            }
+            StudioSlider("Scale Y (Free Aspect)", config.bgCustomScaleY, 0.2f, 4.0f, 0.02f, unit = "x") { v ->
+                onUpdateConfig { it.copy(bgCustomScaleY = v) }
+            }
+            Button(
+                onClick = {
+                    onUpdateConfig {
+                        it.copy(bgOffsetX = 0f, bgOffsetY = 0f, bgCustomScaleX = 1f, bgCustomScaleY = 1f)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.08f))
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.White)
+                Text(" Reset Custom Transform", fontSize = 11.sp, color = Color.White)
+            }
         }
     }
 

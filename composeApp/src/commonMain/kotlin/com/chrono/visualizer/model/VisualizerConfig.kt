@@ -95,6 +95,18 @@ enum class BackdropType(val id: String, val label: String) {
 }
 
 @Serializable
+enum class BackdropScaleMode(val id: String, val label: String) {
+    FIT("fit", "Fit"),
+    STRETCH("stretch", "Stretch"),
+    ZOOM("zoom", "Zoom / Crop"),
+    CUSTOM("custom", "Custom Free");
+
+    companion object {
+        fun fromId(id: String): BackdropScaleMode = entries.find { it.id == id } ?: ZOOM
+    }
+}
+
+@Serializable
 enum class RenderScale(val id: String, val label: String) {
     AUTO("auto", "Auto"),
     ONE_X("1x", "1x Fast"),
@@ -148,6 +160,7 @@ data class VisualizerConfig(
     val emblemStyle: EmblemStyle = EmblemStyle.PRISM,
     val emblemCircularCrop: Boolean = true,
     val emblemGlowBorder: Boolean = true,
+    val showMusicArtwork: Boolean = true,
     // 5-Band Parametric EQ & Spatial Impact
     val spatialRouting: SpatialRouting = SpatialRouting.FOUR_CORNER,
     val parametricEQ: List<ParametricEqBand> = DEFAULT_PARAMETRIC_EQ,
@@ -181,11 +194,17 @@ data class VisualizerConfig(
     val particleBeatFlash: Boolean = true,
     // Cinematic Background & Performance FX
     val bgType: BackdropType = BackdropType.TWILIGHT,
-    val bgMirror: Boolean = true,
+    val bgMirror: Boolean = false,
     val bgBlur: Float = 2f,
     val bgVignette: Float = 0.55f,
     val bgBassZoom: Float = 0.65f,
     val bgBassFlash: Float = 0.35f,
+    val bgScaleMode: BackdropScaleMode = BackdropScaleMode.ZOOM,
+    val bgOffsetX: Float = 0f,
+    val bgOffsetY: Float = 0f,
+    val bgCustomScaleX: Float = 1f,
+    val bgCustomScaleY: Float = 1f,
+    val artworkAsBackdrop: Boolean = false,
     val renderScale: RenderScale = RenderScale.AUTO,
 ) {
     companion object {

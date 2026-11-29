@@ -12,10 +12,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.chrono.visualizer.model.BackdropScaleMode
 import com.chrono.visualizer.model.BackdropType
 import com.chrono.visualizer.model.EmblemStyle
 import com.chrono.visualizer.model.ParticleColorMode
@@ -455,30 +458,82 @@ class VisualizerEngine {
             }
         }
 
-        if (cfg.bgType == BackdropType.CUSTOM && customBackdrop != null) {
-            val scale = 1f + bands[1] * cfg.bgBassZoom * 0.08f
-            val dw = w * scale
-            val dh = h * scale
-            val blurAlpha = (0.72f - (cfg.bgBlur / 24f) * 0.28f).coerceIn(0.25f, 0.78f)
+        val activeBackdrop = when {
+            cfg.artworkAsBackdrop && centerArtwork != null -> centerArtwork
+            cfg.bgType == BackdropType.CUSTOM && customBackdrop != null -> customBackdrop
+            else -> null
+        }
+
+        if (activeBackdrop != null) {
+            val imgW = activeBackdrop.width.toFloat().coerceAtLeast(1f)
+            val imgH = activeBackdrop.height.toFloat().coerceAtLeast(1f)
+            val bassPulse = 1f + bands[1] * cfg.bgBassZoom * 0.08f
+
+            val baseW: Float
+            val baseH: Float
+            val offX: Float
+            val offY: Float
+
+            when (cfg.bgScaleMode) {
+                BackdropScaleMode.FIT -> {
+                    val s = min(w / imgW, h / imgH) * bassPulse
+                    baseW = imgW * s
+                    baseH = imgH * s
+                    offX = 0f
+                    offY = 0f
+                }
+                BackdropScaleMode.STRETCH -> {
+                    baseW = w * bassPulse
+                    baseH = h * bassPulse
+                    offX = 0f
+                    offY = 0f
+                }
+                BackdropScaleMode.ZOOM -> {
+                    val s = max(w / imgW, h / imgH) * bassPulse
+                    baseW = imgW * s
+                    baseH = imgH * s
+                    offX = 0f
+                    offY = 0f
+                }
+                BackdropScaleMode.CUSTOM -> {
+                    val coverScale = max(w / imgW, h / imgH)
+                    baseW = imgW * coverScale * cfg.bgCustomScaleX * bassPulse
+                    baseH = imgH * coverScale * cfg.bgCustomScaleY * bassPulse
+                    offX = cfg.bgOffsetX * w * 0.5f
+                    offY = cfg.bgOffsetY * h * 0.5f
+                }
+            }
+
+            val dstX = ((w - baseW) * 0.5f + offX).roundToInt()
+            val dstY = ((h - baseH) * 0.5f + offY).roundToInt()
+            val dstW = baseW.roundToInt().coerceAtLeast(1)
+            val dstH = baseH.roundToInt().coerceAtLeast(1)
+            val blurAlpha = (0.78f - (cfg.bgBlur / 24f) * 0.30f).coerceIn(0.25f, 0.85f)
+
             if (cfg.bgMirror) {
-                val halfW = (dw * 0.5f).roundToInt()
-                drawImage(
-                    image = customBackdrop,
-                    dstOffset = IntOffset(((w - dw) * 0.5f).roundToInt(), ((h - dh) * 0.5f).roundToInt()),
-                    dstSize = IntSize(halfW, dh.roundToInt()),
-                    alpha = blurAlpha
-                )
-                drawImage(
-                    image = customBackdrop,
-                    dstOffset = IntOffset((w * 0.5f).roundToInt(), ((h - dh) * 0.5f).roundToInt()),
-                    dstSize = IntSize(halfW, dh.roundToInt()),
-                    alpha = blurAlpha
-                )
+                clipRect(left = 0f, top = 0f, right = w * 0.5f, bottom = h) {
+                    drawImage(
+                        image = activeBackdrop,
+                        dstOffset = IntOffset(dstX, dstY),
+                        dstSize = IntSize(dstW, dstH),
+                        alpha = blurAlpha
+                    )
+                }
+                clipRect(left = w * 0.5f, top = 0f, right = w, bottom = h) {
+                    scale(scaleX = -1f, scaleY = 1f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+                        drawImage(
+                            image = activeBackdrop,
+                            dstOffset = IntOffset(dstX, dstY),
+                            dstSize = IntSize(dstW, dstH),
+                            alpha = blurAlpha
+                        )
+                    }
+                }
             } else {
                 drawImage(
-                    image = customBackdrop,
-                    dstOffset = IntOffset(((w - dw) * 0.5f).roundToInt(), ((h - dh) * 0.5f).roundToInt()),
-                    dstSize = IntSize(dw.roundToInt(), dh.roundToInt()),
+                    image = activeBackdrop,
+                    dstOffset = IntOffset(dstX, dstY),
+                    dstSize = IntSize(dstW, dstH),
                     alpha = blurAlpha
                 )
             }

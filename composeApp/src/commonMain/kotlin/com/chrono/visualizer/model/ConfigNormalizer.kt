@@ -132,6 +132,7 @@ object ConfigNormalizer {
             emblemStyle = enumVal("emblemStyle", base.emblemStyle, { id -> EmblemStyle.entries.find { it.id == id } }, EmblemStyle.entries),
             emblemCircularCrop = bool("emblemCircularCrop", base.emblemCircularCrop),
             emblemGlowBorder = bool("emblemGlowBorder", base.emblemGlowBorder),
+            showMusicArtwork = bool("showMusicArtwork", base.showMusicArtwork),
             spatialRouting = enumVal("spatialRouting", base.spatialRouting, { id -> SpatialRouting.entries.find { it.id == id } }, SpatialRouting.entries),
             parametricEQ = parametricEQ,
             punchExponent = flt("punchExponent", base.punchExponent, 0.4f, 3.5f),
@@ -167,6 +168,12 @@ object ConfigNormalizer {
             bgVignette = flt("bgVignette", base.bgVignette, 0.0f, 1.0f),
             bgBassZoom = flt("bgBassZoom", base.bgBassZoom, 0.0f, 2.0f),
             bgBassFlash = flt("bgBassFlash", base.bgBassFlash, 0.0f, 1.0f),
+            bgScaleMode = enumVal("bgScaleMode", base.bgScaleMode, { id -> BackdropScaleMode.entries.find { it.id == id } }, BackdropScaleMode.entries),
+            bgOffsetX = flt("bgOffsetX", base.bgOffsetX, -1.5f, 1.5f),
+            bgOffsetY = flt("bgOffsetY", base.bgOffsetY, -1.5f, 1.5f),
+            bgCustomScaleX = flt("bgCustomScaleX", base.bgCustomScaleX, 0.2f, 4.0f),
+            bgCustomScaleY = flt("bgCustomScaleY", base.bgCustomScaleY, 0.2f, 4.0f),
+            artworkAsBackdrop = bool("artworkAsBackdrop", base.artworkAsBackdrop),
             renderScale = enumVal("renderScale", base.renderScale, { id -> RenderScale.entries.find { it.id == id } }, RenderScale.entries),
         )
     }

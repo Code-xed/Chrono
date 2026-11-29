@@ -91,9 +91,19 @@ fun ChronoApp(
             VisualizerCanvas(
                 config = config,
                 fftFrame = fftFrame,
-                centerArtwork = customLogo ?: currentArtwork,
+                centerArtwork = customLogo ?: if (config.showMusicArtwork) currentArtwork else null,
                 customBackdrop = customBackdrop,
                 onFpsUpdated = { fps = it },
+                onCustomBackdropTransform = { panX, panY, zoom ->
+                    stateHolder.updateVisualizerConfig { cfg ->
+                        cfg.copy(
+                            bgOffsetX = (cfg.bgOffsetX + panX).coerceIn(-1.5f, 1.5f),
+                            bgOffsetY = (cfg.bgOffsetY + panY).coerceIn(-1.5f, 1.5f),
+                            bgCustomScaleX = (cfg.bgCustomScaleX * zoom).coerceIn(0.2f, 4.0f),
+                            bgCustomScaleY = (cfg.bgCustomScaleY * zoom).coerceIn(0.2f, 4.0f),
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxSize()
             )
 
