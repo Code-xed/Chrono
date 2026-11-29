@@ -1,0 +1,257 @@
+package com.chrono.visualizer.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chrono.audio.AudioFftFrame
+import com.chrono.visualizer.engine.VisualizerEngine
+import com.chrono.visualizer.model.VisualizerConfig
+
+@Composable
+fun VisualizerCanvas(
+    config: VisualizerConfig,
+    fftFrame: AudioFftFrame,
+    centerArtwork: ImageBitmap?,
+    customBackdrop: ImageBitmap?,
+    onFpsUpdated: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val engine = remember { VisualizerEngine() }
+    var frameTick by remember { mutableStateOf(0L) }
+    var dtSeconds by remember { mutableStateOf(0.016f) }
+
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        var fpsFrames = 0
+        var fpsAccumNanos = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                if (lastNanos != 0L) {
+                    val deltaNanos = nanos - lastNanos
+                    dtSeconds = (deltaNanos / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                    fpsFrames++
+                    fpsAccumNanos += deltaNanos
+                    if (fpsAccumNanos >= 500_000_000L) {
+                        val fps = ((fpsFrames * 1_000_000_000L) / fpsAccumNanos).toInt()
+                        onFpsUpdated(fps)
+                        fpsFrames = 0
+                        fpsAccumNanos = 0L
+                    }
+                }
+                lastNanos = nanos
+                frameTick = nanos
+            }
+        }
+    }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        // Read frameTick so Compose invalidates the draw phase at display refresh rate
+        @Suppress("UNUSED_VARIABLE")
+        val tick = frameTick
+        engine.stepAndDraw(
+            scope = this,
+            cfg = config,
+            fftMagnitudes = fftFrame.magnitudes,
+            isAudioLive = fftFrame.isActive,
+            sampleRate = fftFrame.sampleRate,
+            dtSeconds = dtSeconds,
+            centerArtwork = centerArtwork,
+            customBackdrop = customBackdrop,
+        )
+    }
+}
+
+@Composable
+fun TopHudBar(
+    visible: Boolean,
+    trackTitle: String,
+    trackArtist: String,
+    isPlaying: Boolean,
+    presetName: String,
+    fps: Int,
+    inspectorOpen: Boolean,
+    onOpenLibrary: () -> Unit,
+    onToggleZen: () -> Unit,
+    onToggleInspector: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left: Track & Preset status pill
+            Row(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF070A14).copy(alpha = 0.78f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (isPlaying) Color(0xFF10B981) else Color(0xFF64748B))
+                )
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = trackTitle,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$trackArtist • $presetName",
+                        fontSize = 10.sp,
+                        color = Color(0xFF94A3B8),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "$fps FPS",
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFF22D3EE),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // Right: Action pills
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onOpenLibrary,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF070A14).copy(alpha = 0.78f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                ) {
+                    Icon(Icons.Default.LibraryMusic, contentDescription = "Music Library", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+
+                IconButton(
+                    onClick = onToggleZen,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF070A14).copy(alpha = 0.78f))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                ) {
+                    Icon(Icons.Default.VisibilityOff, contentDescription = "Zen Mode", tint = Color(0xFFCBD5E1), modifier = Modifier.size(18.dp))
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (inspectorOpen) Color(0xFF06B6D4).copy(alpha = 0.30f)
+                            else Color(0xFF070A14).copy(alpha = 0.78f)
+                        )
+                        .border(
+                            1.dp,
+                            if (inspectorOpen) Color(0xFF22D3EE).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.14f),
+                            RoundedCornerShape(50)
+                        )
+                        .clickable(onClick = onToggleInspector)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.Tune, contentDescription = "Studio Inspector", tint = Color.White, modifier = Modifier.size(16.dp))
+                    Text("Studio", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ZenRestoreButton(
+    visible: Boolean,
+    onRestore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF070A14).copy(alpha = 0.72f))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                .clickable(onClick = onRestore)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Default.Visibility, contentDescription = "Show HUD", tint = Color.White, modifier = Modifier.size(16.dp))
+            Text("Show HUD", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
+    }
+}
