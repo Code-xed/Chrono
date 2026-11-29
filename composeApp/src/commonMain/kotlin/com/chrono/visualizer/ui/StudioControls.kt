@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -147,7 +148,24 @@ fun StudioSlider(
         if (unit.isNotEmpty()) append(" $unit")
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val clamped = value.coerceIn(min, max)
+    val fraction = if (max > min) ((clamped - min) / (max - min)).coerceIn(0f, 1f) else 0f
+    var isDragging by remember { mutableStateOf(false) }
+
+    fun updateFromX(xPx: Float, widthPx: Float) {
+        if (widthPx <= 0f) return
+        val f = (xPx / widthPx).coerceIn(0f, 1f)
+        val raw = min + f * (max - min)
+        val snapped = ((raw - min) / step).roundToInt() * step + min
+        onChange(snapped.coerceIn(min, max))
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -155,19 +173,24 @@ fun StudioSlider(
         ) {
             Text(
                 text = label,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 color = Color(0xFFE2E8F0),
                 fontWeight = FontWeight.Medium
             )
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF22D3EE).copy(alpha = 0.12f))
+                    .background(if (isDragging) Color(0xFF22D3EE).copy(alpha = 0.24f) else Color(0xFF22D3EE).copy(alpha = 0.12f))
+                    .border(
+                        width = 1.dp,
+                        color = if (isDragging) Color(0xFF22D3EE).copy(alpha = 0.6f) else Color.Transparent,
+                        shape = RoundedCornerShape(6.dp)
+                    )
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = display,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
                     color = Color(0xFF22D3EE),
                     fontWeight = FontWeight.SemiBold
@@ -175,43 +198,101 @@ fun StudioSlider(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             IconButton(
-                onClick = { onChange((value - step).coerceIn(min, max)) },
+                onClick = { onChange((clamped - step).coerceIn(min, max)) },
                 modifier = Modifier
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(7.dp))
                     .background(Color.White.copy(alpha = 0.06f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(7.dp))
             ) {
-                Icon(Icons.Default.Remove, contentDescription = "Decrease $label", tint = Color(0xFFCBD5E1), modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.Remove, contentDescription = "Decrease $label", tint = Color(0xFFCBD5E1), modifier = Modifier.size(13.dp))
             }
-            Slider(
-                value = value.coerceIn(min, max),
-                onValueChange = { raw ->
-                    val snapped = ((raw - min) / step).roundToInt() * step + min
-                    onChange(snapped.coerceIn(min, max))
-                },
-                valueRange = min..max,
-                modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFF22D3EE),
-                    activeTrackColor = Color(0xFF06B6D4),
-                    inactiveTrackColor = Color.White.copy(alpha = 0.14f)
-                )
-            )
-            IconButton(
-                onClick = { onChange((value + step).coerceIn(min, max)) },
+
+            // Precision custom Studio Track & Thumb
+            Canvas(
                 modifier = Modifier
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                    .weight(1f)
+                    .height(28.dp)
+                    .pointerInput(min, max, step) {
+                        detectTapGestures { offset ->
+                            updateFromX(offset.x, size.width.toFloat())
+                        }
+                    }
+                    .pointerInput(min, max, step) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                isDragging = true
+                                updateFromX(offset.x, size.width.toFloat())
+                            },
+                            onDragEnd = { isDragging = false },
+                            onDragCancel = { isDragging = false },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                updateFromX(change.position.x, size.width.toFloat())
+                            }
+                        )
+                    }
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Increase $label", tint = Color(0xFFCBD5E1), modifier = Modifier.size(14.dp))
+                val trackH = 4.dp.toPx()
+                val cy = size.height * 0.5f
+                val thumbR = if (isDragging) 8.dp.toPx() else 6.5.dp.toPx()
+                val usableW = (size.width - thumbR * 2f).coerceAtLeast(1f)
+                val thumbX = thumbR + fraction * usableW
+
+                // Inactive track
+                drawLine(
+                    color = Color.White.copy(alpha = 0.14f),
+                    start = Offset(thumbR, cy),
+                    end = Offset(size.width - thumbR, cy),
+                    strokeWidth = trackH,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+
+                // Active gradient track
+                if (thumbX > thumbR) {
+                    drawLine(
+                        brush = Brush.horizontalGradient(listOf(Color(0xFF06B6D4), Color(0xFF22D3EE), Color(0xFFD946EF))),
+                        start = Offset(thumbR, cy),
+                        end = Offset(thumbX, cy),
+                        strokeWidth = trackH,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                }
+
+                // Thumb glow + crisp white core
+                drawCircle(
+                    color = Color(0xFF22D3EE).copy(alpha = if (isDragging) 0.35f else 0.22f),
+                    radius = thumbR * 1.7f,
+                    center = Offset(thumbX, cy)
+                )
+                drawCircle(
+                    color = Color(0xFF22D3EE),
+                    radius = thumbR,
+                    center = Offset(thumbX, cy)
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = thumbR * 0.48f,
+                    center = Offset(thumbX, cy)
+                )
+            }
+
+            IconButton(
+                onClick = { onChange((clamped + step).coerceIn(min, max)) },
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(7.dp))
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Increase $label", tint = Color(0xFFCBD5E1), modifier = Modifier.size(13.dp))
             }
         }
     }

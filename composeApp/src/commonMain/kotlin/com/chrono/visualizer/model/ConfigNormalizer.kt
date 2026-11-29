@@ -170,6 +170,7 @@ object ConfigNormalizer {
             bgBassZoom = flt("bgBassZoom", base.bgBassZoom, 0.0f, 2.0f),
             bgBassFlash = flt("bgBassFlash", base.bgBassFlash, 0.0f, 1.0f),
             bgScaleMode = enumVal("bgScaleMode", base.bgScaleMode, { id -> BackdropScaleMode.entries.find { it.id == id } }, BackdropScaleMode.entries),
+            bgEffectMode = enumVal("bgEffectMode", base.bgEffectMode, { id -> BackdropEffectMode.entries.find { it.id == id } }, BackdropEffectMode.entries),
             bgOffsetX = flt("bgOffsetX", base.bgOffsetX, -1.5f, 1.5f),
             bgOffsetY = flt("bgOffsetY", base.bgOffsetY, -1.5f, 1.5f),
             bgCustomScaleX = flt("bgCustomScaleX", base.bgCustomScaleX, 0.2f, 4.0f),

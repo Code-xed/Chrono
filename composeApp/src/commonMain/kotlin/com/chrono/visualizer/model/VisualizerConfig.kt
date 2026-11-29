@@ -107,6 +107,19 @@ enum class BackdropScaleMode(val id: String, val label: String) {
 }
 
 @Serializable
+enum class BackdropEffectMode(val id: String, val label: String) {
+    NONE("none", "None"),
+    MIRROR_H("mirror_h", "Mirror H"),
+    MIRROR_V("mirror_v", "Mirror V"),
+    QUAD_KALEIDO("quad", "Quad Kaleido"),
+    FISH_HOOK("fish_hook", "Fish-Hook");
+
+    companion object {
+        fun fromId(id: String): BackdropEffectMode = entries.find { it.id == id } ?: NONE
+    }
+}
+
+@Serializable
 enum class RenderScale(val id: String, val label: String) {
     AUTO("auto", "Auto"),
     ONE_X("1x", "1x Fast"),
@@ -248,6 +261,7 @@ data class VisualizerConfig(
     val bgBassZoom: Float = 0.65f,
     val bgBassFlash: Float = 0.35f,
     val bgScaleMode: BackdropScaleMode = BackdropScaleMode.ZOOM,
+    val bgEffectMode: BackdropEffectMode = BackdropEffectMode.NONE,
     val bgOffsetX: Float = 0f,
     val bgOffsetY: Float = 0f,
     val bgCustomScaleX: Float = 1f,

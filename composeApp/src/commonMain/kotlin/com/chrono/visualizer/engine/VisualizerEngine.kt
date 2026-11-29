@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.chrono.audio.AudioFftFrame
+import com.chrono.visualizer.model.BackdropEffectMode
 import com.chrono.visualizer.model.BackdropScaleMode
 import com.chrono.visualizer.model.BackdropType
 import com.chrono.visualizer.model.EmblemStyle
@@ -253,10 +254,11 @@ class VisualizerEngine {
             shakeY *= 0.82f
         }
 
-        if (lowMidFlux > 0.18f || bassFlux > 0.25f) {
-            aberration = max(aberration, (lowMidFlux + bassFlux) * 8f)
+        val chromaDrive = (lowMidFlux + bassFlux) * 1.4f + max(0f, bass - 0.35f) * 0.65f + max(0f, modOffsets[ModTarget.CHROMA.ordinal])
+        if (chromaDrive > 0.12f) {
+            aberration = max(aberration, chromaDrive.coerceAtMost(2.5f))
         } else {
-            aberration *= 0.84f
+            aberration *= 0.86f
         }
 
         // Shockwave spawn on heavy sub/bass transient (capped <= 3/sec under safetyLimiterEnabled)
@@ -610,8 +612,14 @@ class VisualizerEngine {
             val dstH = baseH.roundToInt().coerceAtLeast(1)
             val blurAlpha = (0.78f - (cfg.bgBlur / 24f) * 0.30f).coerceIn(0.25f, 0.85f)
 
-            if (cfg.bgMirror) {
-                clipRect(left = 0f, top = 0f, right = w * 0.5f, bottom = h) {
+            val effectiveEffect = when {
+                cfg.bgEffectMode != BackdropEffectMode.NONE -> cfg.bgEffectMode
+                cfg.bgMirror -> BackdropEffectMode.MIRROR_H
+                else -> BackdropEffectMode.NONE
+            }
+
+            when (effectiveEffect) {
+                BackdropEffectMode.NONE -> {
                     drawImage(
                         image = activeBackdrop,
                         dstOffset = IntOffset(dstX, dstY),
@@ -619,23 +627,69 @@ class VisualizerEngine {
                         alpha = blurAlpha
                     )
                 }
-                clipRect(left = w * 0.5f, top = 0f, right = w, bottom = h) {
-                    scale(scaleX = -1f, scaleY = 1f, pivot = Offset(w * 0.5f, h * 0.5f)) {
-                        drawImage(
-                            image = activeBackdrop,
-                            dstOffset = IntOffset(dstX, dstY),
-                            dstSize = IntSize(dstW, dstH),
-                            alpha = blurAlpha
-                        )
+                BackdropEffectMode.MIRROR_H -> {
+                    clipRect(left = 0f, top = 0f, right = w * 0.5f, bottom = h) {
+                        drawImage(image = activeBackdrop, dstOffset = IntOffset(dstX, dstY), dstSize = IntSize(dstW, dstH), alpha = blurAlpha)
+                    }
+                    clipRect(left = w * 0.5f, top = 0f, right = w, bottom = h) {
+                        scale(scaleX = -1f, scaleY = 1f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+                            drawImage(image = activeBackdrop, dstOffset = IntOffset(dstX, dstY), dstSize = IntSize(dstW, dstH), alpha = blurAlpha)
+                        }
                     }
                 }
-            } else {
-                drawImage(
-                    image = activeBackdrop,
-                    dstOffset = IntOffset(dstX, dstY),
-                    dstSize = IntSize(dstW, dstH),
-                    alpha = blurAlpha
-                )
+                BackdropEffectMode.MIRROR_V -> {
+                    clipRect(left = 0f, top = 0f, right = w, bottom = h * 0.5f) {
+                        drawImage(image = activeBackdrop, dstOffset = IntOffset(dstX, dstY), dstSize = IntSize(dstW, dstH), alpha = blurAlpha)
+                    }
+                    clipRect(left = 0f, top = h * 0.5f, right = w, bottom = h) {
+                        scale(scaleX = 1f, scaleY = -1f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+                            drawImage(image = activeBackdrop, dstOffset = IntOffset(dstX, dstY), dstSize = IntSize(dstW, dstH), alpha = blurAlpha)
+                        }
+                    }
+                }
+                BackdropEffectMode.QUAD_KALEIDO -> {
+                    val hw = w * 0.5f
+                    val hh = h * 0.5f
+                    clipRect(0f, 0f, hw, hh) {
+                        drawImage(image = activeBackdrop, dstOffset = IntOffset(dstX, dstY), dstSize = IntSize(dstW, dstH), alpha = blurAlpha)
+                    }
+                    clipRect(hw, 0f, w, hh) {
+                        scale(-1f, 1f, pivot = Offset(hw, hh)) {
+                            drawImage(image = activeBackdrop, dstOffset = IntOffset(dstX, dstY), dstSize = IntSize(dstW, dstH), alpha = blurAlpha)
+                        }
+                    }
+                    clipRect(0f, hh, hw, h) {
+                        scale(1f, -1f, pivot = Offset(hw, hh)) {
+                            drawImage(image = activeBackdrop, dstOffset = IntOffset(dstX, dstY), dstSize = IntSize(dstW, dstH), alpha = blurAlpha)
+                        }
+                    }
+                    clipRect(hw, hh, w, h) {
+                        scale(-1f, -1f, pivot = Offset(hw, hh)) {
+                            drawImage(image = activeBackdrop, dstOffset = IntOffset(dstX, dstY), dstSize = IntSize(dstW, dstH), alpha = blurAlpha)
+                        }
+                    }
+                }
+                BackdropEffectMode.FISH_HOOK -> {
+                    // Base backdrop + concentric rotated fish-hook lens rings
+                    drawImage(image = activeBackdrop, dstOffset = IntOffset(dstX, dstY), dstSize = IntSize(dstW, dstH), alpha = blurAlpha)
+                    val hookTwist = (18f + bands[1] * 28f) * sin(time * 0.8f)
+                    val minD = min(w, h)
+                    for (ring in 1..3) {
+                        val ringR = minD * (0.22f + ring * 0.14f)
+                        shapePath.reset()
+                        shapePath.addOval(androidx.compose.ui.geometry.Rect(cx - ringR, cy - ringR, cx + ringR, cy + ringR))
+                        clipPath(shapePath) {
+                            rotate(degrees = hookTwist * (if (ring % 2 == 0) 1f else -1f), pivot = Offset(cx, cy)) {
+                                drawImage(
+                                    image = activeBackdrop,
+                                    dstOffset = IntOffset(dstX, dstY),
+                                    dstSize = IntSize(dstW, dstH),
+                                    alpha = blurAlpha * 0.55f
+                                )
+                            }
+                        }
+                    }
+                }
             }
         } else if (cfg.bgType == BackdropType.NCS || cfg.bgType == BackdropType.TWILIGHT) {
             for (i in starsX.indices) {
@@ -1148,20 +1202,34 @@ class VisualizerEngine {
             }
         }
 
-        // Fast Chromatic RGB Aberration Glitch Split on transients
-        if (aberration > 0.6f && cfg.chromaticPulse > 0.05f) {
-            val shift = aberration * cfg.chromaticPulse
-            val alpha = min(0.8f, shift * 0.075f)
-            val strokeW = max(1.6f, cfg.strokeWidth * 1.05f)
+        // Fast Chromatic RGB Aberration Glitch Split (DPI-scaled for mobile screens)
+        val effectiveChroma = (cfg.chromaticPulse + modOffsets[ModTarget.CHROMA.ordinal]).coerceAtLeast(0f)
+        if (aberration > 0.08f && effectiveChroma > 0.05f) {
+            val shift = aberration * effectiveChroma * (baseRadius * 0.032f).coerceAtLeast(2.5f)
+            val alpha = (0.32f + aberration * effectiveChroma * 0.35f).coerceIn(0.15f, 0.88f)
+            val strokeW = max(2.0f, cfg.strokeWidth * 1.15f)
 
-            primaryPath.reset()
-            traceCatmullRomClosed(primaryPath, outerX, outerY, cfg.curveTension, reverse = false)
+            if (cfg.renderMode == RenderMode.BARS) {
+                translate(-shift, -shift * 0.35f) {
+                    for (i in 0 until RING_POINTS step 2) {
+                        drawLine(Color(0xFF00F0FF).copy(alpha = alpha), Offset(innerX[i], innerY[i]), Offset(outerX[i], outerY[i]), strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                    }
+                }
+                translate(shift, shift * 0.35f) {
+                    for (i in 0 until RING_POINTS step 2) {
+                        drawLine(Color(0xFFFF1E56).copy(alpha = alpha), Offset(innerX[i], innerY[i]), Offset(outerX[i], outerY[i]), strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                    }
+                }
+            } else {
+                primaryPath.reset()
+                traceCatmullRomClosed(primaryPath, outerX, outerY, cfg.curveTension, reverse = false)
 
-            translate(-shift, -shift * 0.4f) {
-                drawPath(primaryPath, color = Color(0xFF00F0FF).copy(alpha = alpha), style = Stroke(width = strokeW), blendMode = BlendMode.Plus)
-            }
-            translate(shift, shift * 0.4f) {
-                drawPath(primaryPath, color = Color(0xFFFF1E56).copy(alpha = alpha), style = Stroke(width = strokeW), blendMode = BlendMode.Plus)
+                translate(-shift, -shift * 0.35f) {
+                    drawPath(primaryPath, color = Color(0xFF00F0FF).copy(alpha = alpha), style = Stroke(width = strokeW), blendMode = BlendMode.Plus)
+                }
+                translate(shift, shift * 0.35f) {
+                    drawPath(primaryPath, color = Color(0xFFFF1E56).copy(alpha = alpha), style = Stroke(width = strokeW), blendMode = BlendMode.Plus)
+                }
             }
         }
     }

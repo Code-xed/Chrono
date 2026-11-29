@@ -10,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,9 +30,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Redo
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -52,12 +57,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chrono.shared.InspectorCategory
 import com.chrono.visualizer.engine.VisualizerMath
+import com.chrono.visualizer.model.BackdropEffectMode
 import com.chrono.visualizer.model.BackdropScaleMode
 import com.chrono.visualizer.model.BackdropType
 import com.chrono.visualizer.model.BuiltinPresets
@@ -109,30 +117,64 @@ fun StudioInspectorDrawer(
     onResetPlayerTheme: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var drawerWidthDp by remember { mutableStateOf(312f) }
+    var compactHeight by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+
     AnimatedVisibility(
         visible = visible,
         enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
         exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
         modifier = modifier
     ) {
-        Column(
+        Row(
             modifier = Modifier
-                .width(348.dp)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF070A14).copy(alpha = 0.92f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                .width(drawerWidthDp.dp)
+                .widthIn(min = 250.dp, max = 440.dp)
+                .fillMaxHeight(if (compactHeight) 0.68f else 1f)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF070A14).copy(alpha = 0.90f))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
         ) {
-            // Header with Undo/Redo + Simple/Studio Mode
+            // Left-edge Drag-to-Resize Handle
+            Box(
+                modifier = Modifier
+                    .width(14.dp)
+                    .fillMaxHeight()
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            change.consume()
+                            val deltaDp = with(density) { dragAmount.toDp().value }
+                            // Dragging left (negative) widens the right-docked drawer
+                            drawerWidthDp = (drawerWidthDp - deltaDp).coerceIn(250f, 440f)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.24f))
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+            // Header with Undo/Redo + Resize + Simple/Studio Mode
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(start = 2.dp, end = 10.dp, top = 10.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Chrono Studio", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Chrono Studio", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Text(config.name, fontSize = 10.sp, color = Color(0xFF22D3EE), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Row(
@@ -149,14 +191,22 @@ fun StudioInspectorDrawer(
                     ) {
                         Text(if (simpleMode) "Simple" else "Studio", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                     }
-                    IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Undo, contentDescription = "Undo", tint = if (canUndo) Color.White else Color(0xFF475569), modifier = Modifier.size(16.dp))
+                    IconButton(onClick = { compactHeight = !compactHeight }, modifier = Modifier.size(26.dp)) {
+                        Icon(
+                            imageVector = if (compactHeight) Icons.Default.OpenInFull else Icons.Default.CloseFullscreen,
+                            contentDescription = "Resize Studio Height",
+                            tint = Color(0xFFCBD5E1),
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
-                    IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Redo, contentDescription = "Redo", tint = if (canRedo) Color.White else Color(0xFF475569), modifier = Modifier.size(16.dp))
+                    IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Default.Undo, contentDescription = "Undo", tint = if (canUndo) Color.White else Color(0xFF475569), modifier = Modifier.size(15.dp))
                     }
-                    IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Close Studio", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                    IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Default.Redo, contentDescription = "Redo", tint = if (canRedo) Color.White else Color(0xFF475569), modifier = Modifier.size(15.dp))
+                    }
+                    IconButton(onClick = onClose, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close Studio", tint = Color(0xFF94A3B8), modifier = Modifier.size(15.dp))
                     }
                 }
             }
@@ -249,6 +299,7 @@ fun StudioInspectorDrawer(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -837,6 +888,22 @@ private fun BackgroundCategory(
         }
     }
 
+    CollapsibleSection("Backdrop Warp & Mirror Mode", initiallyExpanded = true) {
+        SegmentedPills(
+            options = BackdropEffectMode.entries.map { it to it.label },
+            selected = config.bgEffectMode,
+            columns = 3,
+            onSelect = { mode ->
+                onUpdateConfig {
+                    it.copy(
+                        bgEffectMode = mode,
+                        bgMirror = mode != BackdropEffectMode.NONE
+                    )
+                }
+            }
+        )
+    }
+
     CollapsibleSection("Backdrop FX & Render Scale", initiallyExpanded = true) {
         SegmentedPills(
             options = RenderScale.entries.map { it to it.label },
@@ -844,9 +911,6 @@ private fun BackgroundCategory(
             columns = 2,
             onSelect = { s -> onUpdateConfig { it.copy(renderScale = s) } }
         )
-        StudioToggle("Horizontal Mirror Kaleidoscope", config.bgMirror) { v ->
-            onUpdateConfig { it.copy(bgMirror = v) }
-        }
         StudioSlider("Background Blur", config.bgBlur, 0f, 20f, 0.5f, unit = "px", decimals = 1) { v ->
             onUpdateConfig { it.copy(bgBlur = v) }
         }
