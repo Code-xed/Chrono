@@ -10,14 +10,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,9 +27,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -51,14 +53,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.chrono.shared.InspectorTab
+import com.chrono.shared.InspectorCategory
 import com.chrono.visualizer.engine.VisualizerMath
 import com.chrono.visualizer.model.BackdropType
 import com.chrono.visualizer.model.BuiltinPresets
 import com.chrono.visualizer.model.EmblemStyle
+import com.chrono.visualizer.model.ParametricEqBand
 import com.chrono.visualizer.model.ParticleColorMode
 import com.chrono.visualizer.model.ParticleEmitter
 import com.chrono.visualizer.model.ParticleShape
+import com.chrono.visualizer.model.PlayerControlsTheme
 import com.chrono.visualizer.model.RenderMode
 import com.chrono.visualizer.model.RenderScale
 import com.chrono.visualizer.model.SpatialRouting
@@ -67,20 +71,28 @@ import com.chrono.visualizer.model.VisualizerConfig
 @Composable
 fun StudioInspectorDrawer(
     visible: Boolean,
-    activeTab: InspectorTab,
+    activeCategory: InspectorCategory,
     config: VisualizerConfig,
     customPresets: List<VisualizerConfig>,
+    playerTheme: PlayerControlsTheme,
     selectedEqIdx: Int,
     fftMagnitudes: FloatArray?,
     onClose: () -> Unit,
-    onSelectTab: (InspectorTab) -> Unit,
+    onSelectCategory: (InspectorCategory) -> Unit,
     onApplyPreset: (VisualizerConfig) -> Unit,
     onSaveCustomPreset: (String) -> Unit,
     onDeleteCustomPreset: (String) -> Unit,
+    onImportJsonFile: () -> Unit,
+    onExportJsonFile: () -> Unit,
+    onPickEmblemImage: () -> Unit,
+    onClearEmblemImage: () -> Unit,
+    onPickBackdropImage: () -> Unit,
     onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
     onSelectEqBand: (Int) -> Unit,
-    onUpdateEqBand: (Int, (com.chrono.visualizer.model.ParametricEqBand) -> com.chrono.visualizer.model.ParametricEqBand) -> Unit,
+    onUpdateEqBand: (Int, (ParametricEqBand) -> ParametricEqBand) -> Unit,
     onResetFlatEq: () -> Unit,
+    onUpdatePlayerTheme: ((PlayerControlsTheme) -> PlayerControlsTheme) -> Unit,
+    onResetPlayerTheme: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -91,101 +103,106 @@ fun StudioInspectorDrawer(
     ) {
         Column(
             modifier = Modifier
-                .width(340.dp)
+                .width(348.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF070A14).copy(alpha = 0.90f))
+                .background(Color(0xFF070A14).copy(alpha = 0.92f))
                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
         ) {
-            // Tab Bar
+            // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White.copy(alpha = 0.03f))
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    InspectorTab.entries.forEach { tab ->
-                        val isActive = tab == activeTab
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isActive) Color(0xFF06B6D4).copy(alpha = 0.25f)
-                                    else Color.Transparent
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isActive) Color(0xFF22D3EE).copy(alpha = 0.45f)
-                                    else Color.Transparent,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .clickable { onSelectTab(tab) }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = tab.label,
-                                fontSize = 10.sp,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isActive) Color.White else Color(0xFF94A3B8),
-                                maxLines = 1
-                            )
-                        }
-                    }
+                Column {
+                    Text("Chrono Studio", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(config.name, fontSize = 10.sp, color = Color(0xFF22D3EE), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Close Inspector", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Close Studio", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
                 }
             }
 
-            // Scrollable Tab Content
+            // Scrollable Category Pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                InspectorCategory.entries.forEach { cat ->
+                    val active = cat == activeCategory
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (active) Color(0xFF06B6D4).copy(alpha = 0.28f)
+                                else Color.White.copy(alpha = 0.05f)
+                            )
+                            .border(
+                                1.dp,
+                                if (active) Color(0xFF22D3EE).copy(alpha = 0.7f) else Color.White.copy(alpha = 0.08f),
+                                RoundedCornerShape(50)
+                            )
+                            .clickable { onSelectCategory(cat) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = cat.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) Color.White else Color(0xFF94A3B8)
+                        )
+                    }
+                }
+            }
+
+            // Body
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(14.dp),
+                    .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 AnimatedContent(
-                    targetState = activeTab,
+                    targetState = activeCategory,
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "InspectorTabTransition"
-                ) { tab ->
+                    label = "StudioCategoryContent"
+                ) { cat ->
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        when (tab) {
-                            InspectorTab.PRESETS -> PresetsTabContent(
+                        when (cat) {
+                            InspectorCategory.GENERAL -> GeneralCategory(
                                 config = config,
                                 customPresets = customPresets,
                                 onApplyPreset = onApplyPreset,
                                 onSaveCustomPreset = onSaveCustomPreset,
-                                onDeleteCustomPreset = onDeleteCustomPreset
+                                onDeleteCustomPreset = onDeleteCustomPreset,
+                                onImportJsonFile = onImportJsonFile,
+                                onExportJsonFile = onExportJsonFile
                             )
-                            InspectorTab.LAYERS -> LayersTabContent(
-                                config = config,
-                                onUpdateConfig = onUpdateConfig
-                            )
-                            InspectorTab.IMPACT -> ImpactTabContent(
+                            InspectorCategory.RENDERING -> RenderingCategory(config, onUpdateConfig)
+                            InspectorCategory.AUDIO_RESPONSE -> AudioResponseCategory(config, onUpdateConfig)
+                            InspectorCategory.AUDIO_BANDS -> AudioBandsCategory(
                                 config = config,
                                 selectedEqIdx = selectedEqIdx,
                                 fftMagnitudes = fftMagnitudes,
-                                onUpdateConfig = onUpdateConfig,
                                 onSelectEqBand = onSelectEqBand,
                                 onUpdateEqBand = onUpdateEqBand,
                                 onResetFlatEq = onResetFlatEq
                             )
-                            InspectorTab.PARTICLES -> ParticlesTabContent(
-                                config = config,
-                                onUpdateConfig = onUpdateConfig
-                            )
-                            InspectorTab.BACKDROP -> BackdropTabContent(
-                                config = config,
-                                onUpdateConfig = onUpdateConfig
+                            InspectorCategory.COLORS -> ColorsCategory(config, onUpdateConfig)
+                            InspectorCategory.EMBLEM -> EmblemCategory(config, onUpdateConfig, onPickEmblemImage, onClearEmblemImage)
+                            InspectorCategory.PARTICLES -> ParticlesCategory(config, onUpdateConfig)
+                            InspectorCategory.BACKGROUND -> BackgroundCategory(config, onUpdateConfig, onPickBackdropImage)
+                            InspectorCategory.PLAYER_CONTROLS -> PlayerControlsCategory(
+                                theme = playerTheme,
+                                onUpdateTheme = onUpdatePlayerTheme,
+                                onResetTheme = onResetPlayerTheme
                             )
                         }
                     }
@@ -196,15 +213,93 @@ fun StudioInspectorDrawer(
 }
 
 @Composable
-private fun PresetsTabContent(
+private fun GeneralCategory(
     config: VisualizerConfig,
     customPresets: List<VisualizerConfig>,
     onApplyPreset: (VisualizerConfig) -> Unit,
     onSaveCustomPreset: (String) -> Unit,
     onDeleteCustomPreset: (String) -> Unit,
+    onImportJsonFile: () -> Unit,
+    onExportJsonFile: () -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var newName by remember { mutableStateOf("") }
+
+    CollapsibleSection("Import & Export JSON", initiallyExpanded = true) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onImportJsonFile,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4).copy(alpha = 0.25f))
+            ) {
+                Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFF22D3EE))
+                Text(" Import JSON", fontSize = 11.sp, color = Color.White)
+            }
+            Button(
+                onClick = onExportJsonFile,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.08f))
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                Text(" Export JSON", fontSize = 11.sp, color = Color.White)
+            }
+        }
+    }
+
+    CollapsibleSection("Save Custom Preset", initiallyExpanded = false) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                placeholder = { Text("Preset name", fontSize = 12.sp, color = Color(0xFF64748B)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color(0xFF22D3EE),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.14f)
+                )
+            )
+            Button(
+                onClick = {
+                    onSaveCustomPreset(newName)
+                    newName = ""
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4))
+            ) {
+                Icon(Icons.Default.Save, contentDescription = "Save", modifier = Modifier.size(16.dp))
+            }
+        }
+        customPresets.forEach { preset ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .clickable { onApplyPreset(preset) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(preset.name, fontSize = 12.sp, color = Color.White, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onDeleteCustomPreset(preset.id) }, modifier = Modifier.size(26.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFF43F5E), modifier = Modifier.size(15.dp))
+                }
+            }
+        }
+    }
 
     val filtered = remember(search) {
         if (search.isBlank()) BuiltinPresets.all
@@ -213,72 +308,14 @@ private fun PresetsTabContent(
         }
     }
 
-    SectionTitle("14 Studio Presets")
-    OutlinedTextField(
-        value = search,
-        onValueChange = { search = it },
-        placeholder = { Text("Search presets...", fontSize = 12.sp, color = Color(0xFF64748B)) },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(16.dp)) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = Color.White,
-            unfocusedTextColor = Color.White,
-            focusedBorderColor = Color(0xFF22D3EE),
-            unfocusedBorderColor = Color.White.copy(alpha = 0.14f)
-        )
-    )
-
-    filtered.forEach { preset ->
-        val active = preset.id == config.id
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    if (active) Color(0xFF06B6D4).copy(alpha = 0.22f)
-                    else Color.White.copy(alpha = 0.04f)
-                )
-                .border(
-                    width = 1.dp,
-                    color = if (active) Color(0xFF22D3EE).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.08f),
-                    shape = RoundedCornerShape(14.dp)
-                )
-                .clickable { onApplyPreset(preset) }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(preset.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(preset.tag, fontSize = 10.sp, color = Color(0xFF94A3B8))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                preset.palette.take(4).forEach { hex ->
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(VisualizerMath.parseHexColor(hex))
-                    )
-                }
-            }
-        }
-    }
-
-    SectionTitle("Custom Presets")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    CollapsibleSection("14 Built-In Studio Presets", initiallyExpanded = true) {
         OutlinedTextField(
-            value = newName,
-            onValueChange = { newName = it },
-            placeholder = { Text("Preset name", fontSize = 12.sp, color = Color(0xFF64748B)) },
+            value = search,
+            onValueChange = { search = it },
+            placeholder = { Text("Search presets...", fontSize = 12.sp, color = Color(0xFF64748B)) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(16.dp)) },
             singleLine = true,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = Color.White,
@@ -287,128 +324,161 @@ private fun PresetsTabContent(
                 unfocusedBorderColor = Color.White.copy(alpha = 0.14f)
             )
         )
-        Button(
-            onClick = {
-                onSaveCustomPreset(newName)
-                newName = ""
-            },
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4))
-        ) {
-            Icon(Icons.Default.Save, contentDescription = "Save", modifier = Modifier.size(16.dp))
-        }
-    }
-
-    customPresets.forEach { preset ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.05f))
-                .clickable { onApplyPreset(preset) }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(preset.name, fontSize = 12.sp, color = Color.White, modifier = Modifier.weight(1f))
-            IconButton(onClick = { onDeleteCustomPreset(preset.id) }, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFF43F5E), modifier = Modifier.size(15.dp))
+        filtered.forEach { preset ->
+            val active = preset.id == config.id
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (active) Color(0xFF06B6D4).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.04f))
+                    .border(
+                        1.dp,
+                        if (active) Color(0xFF22D3EE).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.08f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onApplyPreset(preset) }
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(preset.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(preset.tag, fontSize = 10.sp, color = Color(0xFF94A3B8))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    preset.palette.take(4).forEach { hex ->
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(VisualizerMath.parseHexColor(hex)))
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LayersTabContent(
+private fun RenderingCategory(
     config: VisualizerConfig,
     onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
 ) {
-    SectionTitle("Spectrum Render Mode")
-    SegmentedPills(
-        options = RenderMode.entries.map { it to it.label },
-        selected = config.renderMode,
-        columns = 2,
-        onSelect = { mode -> onUpdateConfig { it.copy(renderMode = mode) } }
-    )
-
-    SectionTitle("Surgical Amplitude & Arc")
-    StudioSlider("Base Radius", config.baseRadiusPct, 0.12f, 0.40f, 0.01f, formatDisplay = { "${(it * 100).toInt()}%" }) { v ->
-        onUpdateConfig { it.copy(baseRadiusPct = v) }
-    }
-    StudioSlider("Wave Amplitude", config.waveAmplitude, 0.10f, 3.00f, 0.02f) { v ->
-        onUpdateConfig { it.copy(waveAmplitude = v) }
-    }
-    StudioSlider("Noise Gate", config.noiseGate, 0.0f, 0.65f, 0.01f) { v ->
-        onUpdateConfig { it.copy(noiseGate = v) }
-    }
-    StudioSlider("Peak Focus", config.peakFocus, 0.30f, 4.50f, 0.05f) { v ->
-        onUpdateConfig { it.copy(peakFocus = v) }
-    }
-    StudioSlider("Spatial Smoothness", config.spatialSmoothness.toFloat(), 0f, 5f, 1f, decimals = 0) { v ->
-        onUpdateConfig { it.copy(spatialSmoothness = v.toInt()) }
-    }
-    StudioSlider("Active Arc Span", config.arcSpan, 0.15f, 1.0f, 0.02f, formatDisplay = { "${(it * 100).toInt()}%" }) { v ->
-        onUpdateConfig { it.copy(arcSpan = v) }
-    }
-    StudioSlider("Arc Offset", config.arcOffset, -180f, 180f, 5f, unit = "deg", decimals = 0) { v ->
-        onUpdateConfig { it.copy(arcOffset = v) }
+    CollapsibleSection("Spectrum Mode & Geometry", initiallyExpanded = true) {
+        SegmentedPills(
+            options = RenderMode.entries.map { it to it.label },
+            selected = config.renderMode,
+            columns = 2,
+            onSelect = { mode -> onUpdateConfig { it.copy(renderMode = mode) } }
+        )
+        StudioSlider("Base Radius", config.baseRadiusPct, 0.12f, 0.40f, 0.01f, formatDisplay = { "${(it * 100).toInt()}%" }) { v ->
+            onUpdateConfig { it.copy(baseRadiusPct = v) }
+        }
+        StudioSlider("Wave Amplitude", config.waveAmplitude, 0.10f, 3.00f, 0.02f) { v ->
+            onUpdateConfig { it.copy(waveAmplitude = v) }
+        }
+        StudioSlider("Symmetry Folds", config.symmetry.toFloat(), 1f, 16f, 1f, decimals = 0) { v ->
+            onUpdateConfig { it.copy(symmetry = v.toInt()) }
+        }
+        StudioToggle("Mirror Symmetry", config.mirrorSymmetry) { v ->
+            onUpdateConfig { it.copy(mirrorSymmetry = v) }
+        }
     }
 
-    SectionTitle("Symmetry & Layer Stack")
-    StudioSlider("Symmetry Folds", config.symmetry.toFloat(), 1f, 16f, 1f, decimals = 0) { v ->
-        onUpdateConfig { it.copy(symmetry = v.toInt()) }
-    }
-    StudioToggle("Mirror Symmetry", config.mirrorSymmetry) { v ->
-        onUpdateConfig { it.copy(mirrorSymmetry = v) }
-    }
-    StudioSlider("Layer Count", config.layerCount.toFloat(), 1f, 8f, 1f, decimals = 0) { v ->
-        onUpdateConfig { it.copy(layerCount = v.toInt()) }
-    }
-    StudioSlider("Layer Spread", config.layerSpread, 0.05f, 1.0f, 0.02f) { v ->
-        onUpdateConfig { it.copy(layerSpread = v) }
-    }
-    StudioSlider("Layer Decay Lag", config.layerDecayLag, 0.0f, 0.95f, 0.02f) { v ->
-        onUpdateConfig { it.copy(layerDecayLag = v) }
-    }
-    StudioSlider("Stroke Width", config.strokeWidth, 0.5f, 6.0f, 0.1f, unit = "px", decimals = 1) { v ->
-        onUpdateConfig { it.copy(strokeWidth = v) }
-    }
-    StudioSlider("Curve Tension", config.curveTension, 0.0f, 0.85f, 0.02f) { v ->
-        onUpdateConfig { it.copy(curveTension = v) }
-    }
-    StudioSlider("Glow Intensity", config.glowIntensity, 0.0f, 1.5f, 0.05f) { v ->
-        onUpdateConfig { it.copy(glowIntensity = v) }
-    }
-    StudioSlider("Auto Rotate", config.autoRotate, -1.5f, 1.5f, 0.02f) { v ->
-        onUpdateConfig { it.copy(autoRotate = v) }
-    }
-    StudioSlider("Bass Rotate Boost", config.bassRotateBoost, 0.0f, 2.0f, 0.05f) { v ->
-        onUpdateConfig { it.copy(bassRotateBoost = v) }
+    CollapsibleSection("Precision, Arc & Frequency Window", initiallyExpanded = false) {
+        StudioSlider("Noise Gate", config.noiseGate, 0.0f, 0.65f, 0.01f) { v ->
+            onUpdateConfig { it.copy(noiseGate = v) }
+        }
+        StudioSlider("Peak Focus", config.peakFocus, 0.30f, 4.50f, 0.05f) { v ->
+            onUpdateConfig { it.copy(peakFocus = v) }
+        }
+        StudioSlider("Spatial Smoothness", config.spatialSmoothness.toFloat(), 0f, 5f, 1f, decimals = 0) { v ->
+            onUpdateConfig { it.copy(spatialSmoothness = v.toInt()) }
+        }
+        StudioSlider("Active Arc Span", config.arcSpan, 0.15f, 1.0f, 0.02f, formatDisplay = { "${(it * 100).toInt()}%" }) { v ->
+            onUpdateConfig { it.copy(arcSpan = v) }
+        }
+        StudioSlider("Arc Offset", config.arcOffset, -180f, 180f, 5f, unit = "deg", decimals = 0) { v ->
+            onUpdateConfig { it.copy(arcOffset = v) }
+        }
+        StudioSlider("Min Frequency", config.freqMinHz, 20f, 1000f, 5f, decimals = 0, formatDisplay = { VisualizerMath.formatHz(it) }) { v ->
+            onUpdateConfig { it.copy(freqMinHz = v) }
+        }
+        StudioSlider("Max Frequency", config.freqMaxHz, 2000f, 16000f, 100f, decimals = 0, formatDisplay = { VisualizerMath.formatHz(it) }) { v ->
+            onUpdateConfig { it.copy(freqMaxHz = v) }
+        }
     }
 
-    SectionTitle("Center Emblem")
-    SegmentedPills(
-        options = EmblemStyle.entries.map { it to it.label },
-        selected = config.emblemStyle,
-        columns = 3,
-        onSelect = { style -> onUpdateConfig { it.copy(emblemStyle = style) } }
-    )
-    StudioToggle("Circular Artwork Crop", config.emblemCircularCrop) { v ->
-        onUpdateConfig { it.copy(emblemCircularCrop = v) }
-    }
-    StudioToggle("Emblem Glow Border", config.emblemGlowBorder) { v ->
-        onUpdateConfig { it.copy(emblemGlowBorder = v) }
+    CollapsibleSection("Layers, Stroke & Rotation", initiallyExpanded = false) {
+        StudioSlider("Layer Count", config.layerCount.toFloat(), 1f, 8f, 1f, decimals = 0) { v ->
+            onUpdateConfig { it.copy(layerCount = v.toInt()) }
+        }
+        StudioSlider("Layer Spread", config.layerSpread, 0.05f, 1.0f, 0.02f) { v ->
+            onUpdateConfig { it.copy(layerSpread = v) }
+        }
+        StudioSlider("Layer Decay Lag", config.layerDecayLag, 0.0f, 0.95f, 0.02f) { v ->
+            onUpdateConfig { it.copy(layerDecayLag = v) }
+        }
+        StudioSlider("Stroke Width", config.strokeWidth, 0.5f, 6.0f, 0.1f, unit = "px", decimals = 1) { v ->
+            onUpdateConfig { it.copy(strokeWidth = v) }
+        }
+        StudioSlider("Curve Tension", config.curveTension, 0.0f, 0.85f, 0.02f) { v ->
+            onUpdateConfig { it.copy(curveTension = v) }
+        }
+        StudioSlider("Glow Intensity", config.glowIntensity, 0.0f, 1.5f, 0.05f) { v ->
+            onUpdateConfig { it.copy(glowIntensity = v) }
+        }
+        StudioSlider("Auto Rotate", config.autoRotate, -1.5f, 1.5f, 0.02f) { v ->
+            onUpdateConfig { it.copy(autoRotate = v) }
+        }
+        StudioSlider("Bass Rotate Boost", config.bassRotateBoost, 0.0f, 2.0f, 0.05f) { v ->
+            onUpdateConfig { it.copy(bassRotateBoost = v) }
+        }
     }
 }
 
 @Composable
-private fun ImpactTabContent(
+private fun AudioResponseCategory(
+    config: VisualizerConfig,
+    onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
+) {
+    CollapsibleSection("Spatial Routing & Envelope", initiallyExpanded = true) {
+        SegmentedPills(
+            options = SpatialRouting.entries.map { it to it.label },
+            selected = config.spatialRouting,
+            columns = 2,
+            onSelect = { r -> onUpdateConfig { it.copy(spatialRouting = r) } }
+        )
+        StudioSlider("Punch Exponent", config.punchExponent, 0.5f, 3.0f, 0.05f) { v ->
+            onUpdateConfig { it.copy(punchExponent = v) }
+        }
+        StudioSlider("Attack Speed", config.attackSpeed, 0.1f, 1.0f, 0.02f) { v ->
+            onUpdateConfig { it.copy(attackSpeed = v) }
+        }
+        StudioSlider("Decay Speed", config.decaySpeed, 0.02f, 0.8f, 0.02f) { v ->
+            onUpdateConfig { it.copy(decaySpeed = v) }
+        }
+    }
+
+    CollapsibleSection("Impact FX", initiallyExpanded = true) {
+        StudioSlider("Shake Intensity", config.shakeIntensity, 0.0f, 2.0f, 0.05f) { v ->
+            onUpdateConfig { it.copy(shakeIntensity = v) }
+        }
+        StudioSlider("Bass Zoom", config.bassZoom, 0.0f, 2.0f, 0.05f) { v ->
+            onUpdateConfig { it.copy(bassZoom = v) }
+        }
+        StudioSlider("Chromatic Pulse", config.chromaticPulse, 0.0f, 2.0f, 0.05f) { v ->
+            onUpdateConfig { it.copy(chromaticPulse = v) }
+        }
+        StudioToggle("Bass Shockwaves", config.shockwaves) { v ->
+            onUpdateConfig { it.copy(shockwaves = v) }
+        }
+    }
+}
+
+@Composable
+private fun AudioBandsCategory(
     config: VisualizerConfig,
     selectedEqIdx: Int,
     fftMagnitudes: FloatArray?,
-    onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
     onSelectEqBand: (Int) -> Unit,
-    onUpdateEqBand: (Int, (com.chrono.visualizer.model.ParametricEqBand) -> com.chrono.visualizer.model.ParametricEqBand) -> Unit,
+    onUpdateEqBand: (Int, (ParametricEqBand) -> ParametricEqBand) -> Unit,
     onResetFlatEq: () -> Unit,
 ) {
     Row(
@@ -416,7 +486,7 @@ private fun ImpactTabContent(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SectionTitle("5-Band Parametric EQ")
+        SectionTitle("5-Band Parametric EQ & Colors")
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
@@ -427,7 +497,7 @@ private fun ImpactTabContent(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(Icons.Default.Refresh, contentDescription = null, tint = Color(0xFF22D3EE), modifier = Modifier.size(12.dp))
-            Text("Flat", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("Flat Gains", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
         }
     }
 
@@ -448,11 +518,11 @@ private fun ImpactTabContent(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) VisualizerMath.parseHexColor(band.color, 0.25f) else Color.White.copy(alpha = 0.05f))
+                    .background(if (selected) VisualizerMath.parseHexColor(band.color, 0.28f) else Color.White.copy(alpha = 0.05f))
                     .border(
-                        width = 1.dp,
-                        color = if (selected) VisualizerMath.parseHexColor(band.color, 0.8f) else Color.White.copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(10.dp)
+                        1.dp,
+                        if (selected) VisualizerMath.parseHexColor(band.color, 0.85f) else Color.White.copy(alpha = 0.1f),
+                        RoundedCornerShape(10.dp)
                     )
                     .clickable { onSelectEqBand(idx) }
                     .padding(vertical = 6.dp),
@@ -465,151 +535,274 @@ private fun ImpactTabContent(
 
     val activeBand = config.parametricEQ.getOrNull(selectedEqIdx)
     if (activeBand != null) {
-        StudioToggle("${activeBand.label} Band Enabled", activeBand.enabled) { v ->
-            onUpdateEqBand(selectedEqIdx) { it.copy(enabled = v) }
+        CollapsibleSection("${activeBand.label} Band Settings", initiallyExpanded = true) {
+            StudioToggle("${activeBand.label} Band Enabled", activeBand.enabled) { v ->
+                onUpdateEqBand(selectedEqIdx) { it.copy(enabled = v) }
+            }
+            ColorPickerRow(
+                label = "${activeBand.label} Band Color",
+                hexValue = activeBand.color,
+                allowTransparent = false
+            ) { newHex ->
+                onUpdateEqBand(selectedEqIdx) { it.copy(color = newHex) }
+            }
+            StudioSlider(
+                label = "Center Frequency",
+                value = VisualizerMath.hzToNormLog(activeBand.freq),
+                min = 0f,
+                max = 1f,
+                step = 0.005f,
+                formatDisplay = { VisualizerMath.formatHz(VisualizerMath.normLogToHz(it)) }
+            ) { norm ->
+                onUpdateEqBand(selectedEqIdx) { it.copy(freq = VisualizerMath.normLogToHz(norm)) }
+            }
+            StudioSlider("Band Gain", activeBand.gain, 0f, 3.0f, 0.02f, unit = "x") { v ->
+                onUpdateEqBand(selectedEqIdx) { it.copy(gain = v) }
+            }
+            StudioSlider("Q Bandwidth", activeBand.q, 0.4f, 4.0f, 0.05f) { v ->
+                onUpdateEqBand(selectedEqIdx) { it.copy(q = v) }
+            }
         }
-        StudioSlider(
-            label = "Frequency",
-            value = VisualizerMath.hzToNormLog(activeBand.freq),
-            min = 0f,
-            max = 1f,
-            step = 0.005f,
-            formatDisplay = { VisualizerMath.formatHz(VisualizerMath.normLogToHz(it)) }
-        ) { norm ->
-            onUpdateEqBand(selectedEqIdx) { it.copy(freq = VisualizerMath.normLogToHz(norm)) }
-        }
-        StudioSlider("Gain", activeBand.gain, 0f, 3.0f, 0.02f, unit = "x") { v ->
-            onUpdateEqBand(selectedEqIdx) { it.copy(gain = v) }
-        }
-        StudioSlider("Q Factor", activeBand.q, 0.4f, 4.0f, 0.05f) { v ->
-            onUpdateEqBand(selectedEqIdx) { it.copy(q = v) }
-        }
-    }
-
-    SectionTitle("Spatial Routing & Dynamics")
-    SegmentedPills(
-        options = SpatialRouting.entries.map { it to it.label },
-        selected = config.spatialRouting,
-        columns = 2,
-        onSelect = { r -> onUpdateConfig { it.copy(spatialRouting = r) } }
-    )
-    StudioSlider("Punch Exponent", config.punchExponent, 0.5f, 3.0f, 0.05f) { v ->
-        onUpdateConfig { it.copy(punchExponent = v) }
-    }
-    StudioSlider("Attack Speed", config.attackSpeed, 0.1f, 1.0f, 0.02f) { v ->
-        onUpdateConfig { it.copy(attackSpeed = v) }
-    }
-    StudioSlider("Decay Speed", config.decaySpeed, 0.02f, 0.8f, 0.02f) { v ->
-        onUpdateConfig { it.copy(decaySpeed = v) }
-    }
-    StudioSlider("Shake Intensity", config.shakeIntensity, 0.0f, 2.0f, 0.05f) { v ->
-        onUpdateConfig { it.copy(shakeIntensity = v) }
-    }
-    StudioSlider("Bass Zoom", config.bassZoom, 0.0f, 2.0f, 0.05f) { v ->
-        onUpdateConfig { it.copy(bassZoom = v) }
-    }
-    StudioSlider("Chromatic Pulse", config.chromaticPulse, 0.0f, 2.0f, 0.05f) { v ->
-        onUpdateConfig { it.copy(chromaticPulse = v) }
-    }
-    StudioToggle("Bass Shockwaves", config.shockwaves) { v ->
-        onUpdateConfig { it.copy(shockwaves = v) }
     }
 }
 
 @Composable
-private fun ParticlesTabContent(
+private fun ColorsCategory(
     config: VisualizerConfig,
     onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
 ) {
-    SectionTitle("Emitter Mode")
-    SegmentedPills(
-        options = ParticleEmitter.entries.map { it to it.label },
-        selected = config.particleEmitter,
-        columns = 3,
-        onSelect = { e -> onUpdateConfig { it.copy(particleEmitter = e) } }
-    )
-
-    SectionTitle("Particle Shape")
-    SegmentedPills(
-        options = ParticleShape.entries.map { it to it.label },
-        selected = config.particleShape,
-        columns = 3,
-        onSelect = { s -> onUpdateConfig { it.copy(particleShape = s) } }
-    )
-
-    SectionTitle("Color Mode")
-    SegmentedPills(
-        options = ParticleColorMode.entries.map { it to it.label },
-        selected = config.particleColorMode,
-        columns = 2,
-        onSelect = { c -> onUpdateConfig { it.copy(particleColorMode = c) } }
-    )
-
-    SectionTitle("Physics & Density")
-    StudioSlider("Particle Count", config.particleCount.toFloat(), 0f, 1500f, 20f, decimals = 0) { v ->
-        onUpdateConfig { it.copy(particleCount = v.toInt()) }
-    }
-    StudioSlider("Min Size", config.particleSizeMin, 1f, 12f, 0.5f, decimals = 1) { v ->
-        onUpdateConfig { it.copy(particleSizeMin = v) }
-    }
-    StudioSlider("Max Size", config.particleSizeMax, 2f, 28f, 0.5f, decimals = 1) { v ->
-        onUpdateConfig { it.copy(particleSizeMax = v) }
-    }
-    StudioSlider("Opacity", config.particleOpacity, 0.1f, 1.0f, 0.05f) { v ->
-        onUpdateConfig { it.copy(particleOpacity = v) }
-    }
-    StudioSlider("Base Speed", config.particleBaseSpeed, 0.1f, 3.0f, 0.05f) { v ->
-        onUpdateConfig { it.copy(particleBaseSpeed = v) }
-    }
-    StudioSlider("Bass Surge", config.particleBassSurge, 0.0f, 5.0f, 0.1f, decimals = 1) { v ->
-        onUpdateConfig { it.copy(particleBassSurge = v) }
-    }
-    StudioSlider("Turbulence", config.particleTurbulence, 0.0f, 2.0f, 0.05f) { v ->
-        onUpdateConfig { it.copy(particleTurbulence = v) }
-    }
-    StudioSlider("Lifespan", config.particleLifespan, 0.5f, 6.0f, 0.1f, unit = "s", decimals = 1) { v ->
-        onUpdateConfig { it.copy(particleLifespan = v) }
-    }
-    StudioToggle("Bass Size Pulse", config.particleBassSizePulse) { v ->
-        onUpdateConfig { it.copy(particleBassSizePulse = v) }
-    }
-    StudioToggle("Beat Flash", config.particleBeatFlash) { v ->
-        onUpdateConfig { it.copy(particleBeatFlash = v) }
+    CollapsibleSection("8-Layer Spectrum Palette", initiallyExpanded = true) {
+        config.palette.forEachIndexed { idx, hex ->
+            ColorPickerRow(
+                label = if (idx == 0) "Layer 1 (Inner Core)" else "Layer ${idx + 1}",
+                hexValue = hex,
+                allowTransparent = false
+            ) { newHex ->
+                onUpdateConfig { cfg ->
+                    val next = cfg.palette.toMutableList()
+                    while (next.size <= idx) next.add("#FFFFFF")
+                    next[idx] = newHex
+                    cfg.copy(palette = next)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun BackdropTabContent(
+private fun EmblemCategory(
+    config: VisualizerConfig,
+    onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
+    onPickEmblemImage: () -> Unit,
+    onClearEmblemImage: () -> Unit,
+) {
+    CollapsibleSection("Center Emblem Style", initiallyExpanded = true) {
+        SegmentedPills(
+            options = EmblemStyle.entries.map { it to it.label },
+            selected = config.emblemStyle,
+            columns = 3,
+            onSelect = { style -> onUpdateConfig { it.copy(emblemStyle = style) } }
+        )
+        StudioToggle("Circular Artwork Crop", config.emblemCircularCrop) { v ->
+            onUpdateConfig { it.copy(emblemCircularCrop = v) }
+        }
+        StudioToggle("Emblem Glow Border", config.emblemGlowBorder) { v ->
+            onUpdateConfig { it.copy(emblemGlowBorder = v) }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onPickEmblemImage,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4).copy(alpha = 0.25f))
+            ) {
+                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFF22D3EE))
+                Text(" Pick Logo", fontSize = 11.sp, color = Color.White)
+            }
+            Button(
+                onClick = onClearEmblemImage,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.08f))
+            ) {
+                Text("Reset", fontSize = 11.sp, color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParticlesCategory(
     config: VisualizerConfig,
     onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
 ) {
-    SectionTitle("Procedural Backdrops")
-    SegmentedPills(
-        options = BackdropType.entries.filter { it != BackdropType.CUSTOM }.map { it to it.label },
-        selected = config.bgType,
-        columns = 2,
-        onSelect = { b -> onUpdateConfig { it.copy(bgType = b) } }
-    )
+    CollapsibleSection("Emitter & Shape", initiallyExpanded = true) {
+        SegmentedPills(
+            options = ParticleEmitter.entries.map { it to it.label },
+            selected = config.particleEmitter,
+            columns = 3,
+            onSelect = { e -> onUpdateConfig { it.copy(particleEmitter = e) } }
+        )
+        SegmentedPills(
+            options = ParticleShape.entries.map { it to it.label },
+            selected = config.particleShape,
+            columns = 3,
+            onSelect = { s -> onUpdateConfig { it.copy(particleShape = s) } }
+        )
+        SegmentedPills(
+            options = ParticleColorMode.entries.map { it to it.label },
+            selected = config.particleColorMode,
+            columns = 2,
+            onSelect = { c -> onUpdateConfig { it.copy(particleColorMode = c) } }
+        )
+        if (config.particleColorMode == ParticleColorMode.DUAL) {
+            ColorPickerRow("Dual Color A", config.particleDualA) { hex ->
+                onUpdateConfig { it.copy(particleDualA = hex) }
+            }
+            ColorPickerRow("Dual Color B", config.particleDualB) { hex ->
+                onUpdateConfig { it.copy(particleDualB = hex) }
+            }
+        }
+    }
 
-    SectionTitle("Render Resolution")
-    SegmentedPills(
-        options = RenderScale.entries.map { it to it.label },
-        selected = config.renderScale,
-        columns = 2,
-        onSelect = { s -> onUpdateConfig { it.copy(renderScale = s) } }
-    )
+    CollapsibleSection("Density, Size & Trails", initiallyExpanded = false) {
+        StudioSlider("Particle Count", config.particleCount.toFloat(), 0f, 1500f, 20f, decimals = 0) { v ->
+            onUpdateConfig { it.copy(particleCount = v.toInt()) }
+        }
+        StudioSlider("Min Size", config.particleSizeMin, 1f, 12f, 0.5f, decimals = 1) { v ->
+            onUpdateConfig { it.copy(particleSizeMin = v) }
+        }
+        StudioSlider("Max Size", config.particleSizeMax, 2f, 28f, 0.5f, decimals = 1) { v ->
+            onUpdateConfig { it.copy(particleSizeMax = v) }
+        }
+        StudioSlider("Opacity", config.particleOpacity, 0.1f, 1.0f, 0.05f) { v ->
+            onUpdateConfig { it.copy(particleOpacity = v) }
+        }
+        StudioSlider("Motion Trail", config.particleTrail, 0.0f, 0.9f, 0.02f) { v ->
+            onUpdateConfig { it.copy(particleTrail = v) }
+        }
+    }
 
-    SectionTitle("Reactive Backdrop FX")
-    StudioToggle("Horizontal Mirror Kaleidoscope", config.bgMirror) { v ->
-        onUpdateConfig { it.copy(bgMirror = v) }
+    CollapsibleSection("Physics & Beat Response", initiallyExpanded = false) {
+        StudioSlider("Base Speed", config.particleBaseSpeed, 0.1f, 3.0f, 0.05f) { v ->
+            onUpdateConfig { it.copy(particleBaseSpeed = v) }
+        }
+        StudioSlider("Bass Surge", config.particleBassSurge, 0.0f, 5.0f, 0.1f, decimals = 1) { v ->
+            onUpdateConfig { it.copy(particleBassSurge = v) }
+        }
+        StudioSlider("Gravity X", config.particleGravityX, -1.5f, 1.5f, 0.05f) { v ->
+            onUpdateConfig { it.copy(particleGravityX = v) }
+        }
+        StudioSlider("Gravity Y", config.particleGravityY, -1.5f, 1.5f, 0.05f) { v ->
+            onUpdateConfig { it.copy(particleGravityY = v) }
+        }
+        StudioSlider("Turbulence", config.particleTurbulence, 0.0f, 2.0f, 0.05f) { v ->
+            onUpdateConfig { it.copy(particleTurbulence = v) }
+        }
+        StudioSlider("Air Drag", config.particleDrag, 0.90f, 1.00f, 0.005f) { v ->
+            onUpdateConfig { it.copy(particleDrag = v) }
+        }
+        StudioSlider("Spin", config.particleSpin, -2.0f, 2.0f, 0.05f) { v ->
+            onUpdateConfig { it.copy(particleSpin = v) }
+        }
+        StudioSlider("Lifespan", config.particleLifespan, 0.5f, 6.0f, 0.1f, unit = "s", decimals = 1) { v ->
+            onUpdateConfig { it.copy(particleLifespan = v) }
+        }
+        StudioToggle("Bass Size Pulse", config.particleBassSizePulse) { v ->
+            onUpdateConfig { it.copy(particleBassSizePulse = v) }
+        }
+        StudioToggle("Beat Flash", config.particleBeatFlash) { v ->
+            onUpdateConfig { it.copy(particleBeatFlash = v) }
+        }
     }
-    StudioSlider("Cinematic Vignette", config.bgVignette, 0f, 1.0f, 0.02f) { v ->
-        onUpdateConfig { it.copy(bgVignette = v) }
+}
+
+@Composable
+private fun BackgroundCategory(
+    config: VisualizerConfig,
+    onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
+    onPickBackdropImage: () -> Unit,
+) {
+    CollapsibleSection("Procedural & Custom Backdrop", initiallyExpanded = true) {
+        SegmentedPills(
+            options = BackdropType.entries.filter { it != BackdropType.CUSTOM }.map { it to it.label },
+            selected = config.bgType,
+            columns = 2,
+            onSelect = { b -> onUpdateConfig { it.copy(bgType = b) } }
+        )
+        Button(
+            onClick = onPickBackdropImage,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4).copy(alpha = 0.25f))
+        ) {
+            Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFF22D3EE))
+            Text(" Upload Custom Backdrop Image", fontSize = 11.sp, color = Color.White)
+        }
     }
-    StudioSlider("Bass Zoom Pulse", config.bgBassZoom, 0f, 1.5f, 0.05f) { v ->
-        onUpdateConfig { it.copy(bgBassZoom = v) }
+
+    CollapsibleSection("Backdrop FX & Render Scale", initiallyExpanded = true) {
+        SegmentedPills(
+            options = RenderScale.entries.map { it to it.label },
+            selected = config.renderScale,
+            columns = 2,
+            onSelect = { s -> onUpdateConfig { it.copy(renderScale = s) } }
+        )
+        StudioToggle("Horizontal Mirror Kaleidoscope", config.bgMirror) { v ->
+            onUpdateConfig { it.copy(bgMirror = v) }
+        }
+        StudioSlider("Background Blur", config.bgBlur, 0f, 20f, 0.5f, unit = "px", decimals = 1) { v ->
+            onUpdateConfig { it.copy(bgBlur = v) }
+        }
+        StudioSlider("Cinematic Vignette", config.bgVignette, 0f, 1.0f, 0.02f) { v ->
+            onUpdateConfig { it.copy(bgVignette = v) }
+        }
+        StudioSlider("Bass Zoom Pulse", config.bgBassZoom, 0f, 1.5f, 0.05f) { v ->
+            onUpdateConfig { it.copy(bgBassZoom = v) }
+        }
+        StudioSlider("Bass Brightness Flash", config.bgBassFlash, 0f, 1.0f, 0.05f) { v ->
+            onUpdateConfig { it.copy(bgBassFlash = v) }
+        }
     }
-    StudioSlider("Bass Brightness Flash", config.bgBassFlash, 0f, 1.0f, 0.05f) { v ->
-        onUpdateConfig { it.copy(bgBassFlash = v) }
+}
+
+@Composable
+private fun PlayerControlsCategory(
+    theme: PlayerControlsTheme,
+    onUpdateTheme: ((PlayerControlsTheme) -> PlayerControlsTheme) -> Unit,
+    onResetTheme: () -> Unit,
+) {
+    CollapsibleSection("Player Controls Colors", initiallyExpanded = true) {
+        Text(
+            text = "Backgrounds and button containers are transparent by default. Customize any color below.",
+            fontSize = 11.sp,
+            color = Color(0xFF94A3B8)
+        )
+        ColorPickerRow("Foreground / Text", theme.foregroundColor, allowTransparent = false) { hex ->
+            onUpdateTheme { it.copy(foregroundColor = hex) }
+        }
+        ColorPickerRow("Icon Color", theme.iconColor, allowTransparent = false) { hex ->
+            onUpdateTheme { it.copy(iconColor = hex) }
+        }
+        ColorPickerRow("Accent / Active Color", theme.accentColor, allowTransparent = false) { hex ->
+            onUpdateTheme { it.copy(accentColor = hex) }
+        }
+        ColorPickerRow("Controls Background", theme.backgroundColor, allowTransparent = true) { hex ->
+            onUpdateTheme { it.copy(backgroundColor = hex) }
+        }
+        ColorPickerRow("Button Container Color", theme.buttonContainerColor, allowTransparent = true) { hex ->
+            onUpdateTheme { it.copy(buttonContainerColor = hex) }
+        }
+        Button(
+            onClick = onResetTheme,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.08f))
+        ) {
+            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color.White)
+            Text(" Reset to Transparent Defaults", fontSize = 11.sp, color = Color.White)
+        }
     }
 }

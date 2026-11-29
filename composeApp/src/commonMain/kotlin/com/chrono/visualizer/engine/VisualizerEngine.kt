@@ -83,6 +83,8 @@ class VisualizerEngine {
     private class Particle {
         var x = 0f
         var y = 0f
+        var prevX = 0f
+        var prevY = 0f
         var z = 1f
         var vx = 0f
         var vy = 0f
@@ -457,20 +459,46 @@ class VisualizerEngine {
             val scale = 1f + bands[1] * cfg.bgBassZoom * 0.08f
             val dw = w * scale
             val dh = h * scale
-            drawImage(
-                image = customBackdrop,
-                dstOffset = IntOffset(((w - dw) * 0.5f).roundToInt(), ((h - dh) * 0.5f).roundToInt()),
-                dstSize = IntSize(dw.roundToInt(), dh.roundToInt()),
-                alpha = 0.72f
-            )
+            val blurAlpha = (0.72f - (cfg.bgBlur / 24f) * 0.28f).coerceIn(0.25f, 0.78f)
+            if (cfg.bgMirror) {
+                val halfW = (dw * 0.5f).roundToInt()
+                drawImage(
+                    image = customBackdrop,
+                    dstOffset = IntOffset(((w - dw) * 0.5f).roundToInt(), ((h - dh) * 0.5f).roundToInt()),
+                    dstSize = IntSize(halfW, dh.roundToInt()),
+                    alpha = blurAlpha
+                )
+                drawImage(
+                    image = customBackdrop,
+                    dstOffset = IntOffset((w * 0.5f).roundToInt(), ((h - dh) * 0.5f).roundToInt()),
+                    dstSize = IntSize(halfW, dh.roundToInt()),
+                    alpha = blurAlpha
+                )
+            } else {
+                drawImage(
+                    image = customBackdrop,
+                    dstOffset = IntOffset(((w - dw) * 0.5f).roundToInt(), ((h - dh) * 0.5f).roundToInt()),
+                    dstSize = IntSize(dw.roundToInt(), dh.roundToInt()),
+                    alpha = blurAlpha
+                )
+            }
         } else if (cfg.bgType == BackdropType.NCS || cfg.bgType == BackdropType.TWILIGHT) {
             for (i in starsX.indices) {
                 val twinkle = 0.35f + 0.65f * (0.5f + 0.5f * sin(time * 2.2f + starsPhase[i]))
+                val sx = starsX[i] * w
+                val sy = starsY[i] * h
                 drawCircle(
                     color = Color.White.copy(alpha = twinkle * 0.55f),
                     radius = starsSize[i],
-                    center = Offset(starsX[i] * w, starsY[i] * h)
+                    center = Offset(sx, sy)
                 )
+                if (cfg.bgMirror) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = twinkle * 0.35f),
+                        radius = starsSize[i],
+                        center = Offset(w - sx, sy)
+                    )
+                }
             }
         }
 
@@ -502,6 +530,8 @@ class VisualizerEngine {
 
     private fun respawnParticle(i: Int, randomStart: Boolean = false) {
         val p = particles[i]
+        p.prevX = 0f
+        p.prevY = 0f
         p.angle = Random.nextFloat() * TWO_PI
         p.z = if (randomStart) 0.1f + Random.nextFloat() * 0.9f else 1.0f
         val dist = if (randomStart) 0.08f + Random.nextFloat() * 0.5f else 0.18f + Random.nextFloat() * 0.14f
@@ -617,6 +647,21 @@ class VisualizerEngine {
                 ParticleColorMode.CHROMATIC -> Color.hsl((p.hue + time * 40f) % 360f, 0.9f, 0.65f, alpha)
                 ParticleColorMode.DUAL -> if (p.colorIdx % 2 == 0) dualA.copy(alpha = alpha) else dualB.copy(alpha = alpha)
             }
+
+            if (cfg.particleTrail > 0.02f && p.prevX != 0f && p.prevY != 0f) {
+                val trailDx = (screenX - p.prevX) * (1f + cfg.particleTrail * 4.5f)
+                val trailDy = (screenY - p.prevY) * (1f + cfg.particleTrail * 4.5f)
+                drawLine(
+                    color = color.copy(alpha = (alpha * 0.45f * cfg.particleTrail).coerceIn(0f, 0.8f)),
+                    start = Offset(screenX - trailDx, screenY - trailDy),
+                    end = Offset(screenX, screenY),
+                    strokeWidth = max(1f, r * 0.75f),
+                    cap = StrokeCap.Round,
+                    blendMode = BlendMode.Plus
+                )
+            }
+            p.prevX = screenX
+            p.prevY = screenY
 
             drawParticleShape(cfg.particleShape, screenX, screenY, r, p.angle, color)
         }

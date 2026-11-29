@@ -1,5 +1,10 @@
 package com.chrono.visualizer.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,24 +13,39 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +74,54 @@ fun SectionTitle(text: String) {
         color = Color(0xFF94A3B8),
         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
     )
+}
+
+@Composable
+fun CollapsibleSection(
+    title: String,
+    initiallyExpanded: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.03f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title.uppercase(),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.3.sp,
+                color = Color(0xFFCBD5E1)
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                tint = Color(0xFF94A3B8),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
+    }
 }
 
 @Composable
@@ -91,18 +159,25 @@ fun StudioSlider(
                 color = Color(0xFFE2E8F0),
                 fontWeight = FontWeight.Medium
             )
-            Text(
-                text = display,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                color = Color(0xFF22D3EE),
-                fontWeight = FontWeight.SemiBold
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF22D3EE).copy(alpha = 0.12f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = display,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color(0xFF22D3EE),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             IconButton(
                 onClick = { onChange((value - step).coerceIn(min, max)) },
@@ -110,6 +185,7 @@ fun StudioSlider(
                     .size(26.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
             ) {
                 Icon(Icons.Default.Remove, contentDescription = "Decrease $label", tint = Color(0xFFCBD5E1), modifier = Modifier.size(14.dp))
             }
@@ -133,6 +209,7 @@ fun StudioSlider(
                     .size(26.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Increase $label", tint = Color(0xFFCBD5E1), modifier = Modifier.size(14.dp))
             }
@@ -151,6 +228,7 @@ fun StudioToggle(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = 0.04f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
             .clickable { onChange(!checked) }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -227,6 +305,184 @@ fun <T> SegmentedPills(
 }
 
 @Composable
+fun ColorPickerRow(
+    label: String,
+    hexValue: String,
+    allowTransparent: Boolean = false,
+    onColorChange: (String) -> Unit,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    val previewColor = parseFlexibleColor(hexValue)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.04f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .clickable { showDialog = true }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 12.sp, color = Color(0xFFE2E8F0), fontWeight = FontWeight.Medium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = if (hexValue.equals("#00000000", ignoreCase = true)) "TRANSPARENT" else hexValue.uppercase(),
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFF94A3B8)
+            )
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(previewColor)
+                    .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+            )
+        }
+    }
+
+    if (showDialog) {
+        StudioColorPickerDialog(
+            title = label,
+            initialHex = hexValue,
+            allowTransparent = allowTransparent,
+            onDismiss = { showDialog = false },
+            onConfirm = { newHex ->
+                onColorChange(newHex)
+                showDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+fun StudioColorPickerDialog(
+    title: String,
+    initialHex: String,
+    allowTransparent: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var hexInput by remember(initialHex) { mutableStateOf(initialHex.uppercase()) }
+    val swatches = listOf(
+        "#FFFFFF", "#00F0FF", "#2D6BFF", "#D926FF",
+        "#FF2667", "#FF9900", "#FFE600", "#00FF99",
+        "#F43F5E", "#A855F7", "#38BDF8", "#10B981",
+        "#070A14", "#1E293B", "#64748B", "#000000"
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF0A0F1E),
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFCBD5E1),
+        title = { Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(parseFlexibleColor(hexInput))
+                            .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                    )
+                    OutlinedTextField(
+                        value = hexInput,
+                        onValueChange = { hexInput = it.uppercase() },
+                        label = { Text("HEX (#RRGGBB or #AARRGGBB)", fontSize = 10.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Color(0xFF22D3EE),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
+                        )
+                    )
+                }
+
+                swatches.chunked(4).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        row.forEach { swatch ->
+                            val selected = hexInput.equals(swatch, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(parseFlexibleColor(swatch))
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) Color(0xFF22D3EE) else Color.White.copy(alpha = 0.2f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { hexInput = swatch }
+                            )
+                        }
+                    }
+                }
+
+                if (allowTransparent) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+                            .clickable { hexInput = "#00000000" }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Use Transparent (#00000000)", fontSize = 12.sp, color = Color(0xFF22D3EE), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val normalized = if (hexInput.startsWith("#")) hexInput else "#$hexInput"
+                    onConfirm(normalized)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4))
+            ) {
+                Text("Apply")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = Color(0xFF94A3B8))
+            }
+        }
+    )
+}
+
+fun parseFlexibleColor(hex: String): Color {
+    val clean = hex.removePrefix("#").trim()
+    return when (clean.length) {
+        8 -> {
+            val argb = clean.toLongOrNull(16) ?: return Color.White
+            val a = ((argb shr 24) and 0xFF) / 255f
+            val r = ((argb shr 16) and 0xFF) / 255f
+            val g = ((argb shr 8) and 0xFF) / 255f
+            val b = (argb and 0xFF) / 255f
+            Color(r, g, b, a)
+        }
+        else -> VisualizerMath.parseHexColor(hex)
+    }
+}
+
+@Composable
 fun ParametricEqGraph(
     bands: List<ParametricEqBand>,
     selectedIdx: Int,
@@ -266,7 +522,6 @@ fun ParametricEqGraph(
         val plotW = size.width - 24f
         val plotH = size.height - 28f
 
-        // Unity 1.0x reference line
         val unityY = padT + plotH * (1f - 1f / 3f)
         drawLine(
             color = Color.White.copy(alpha = 0.16f),
@@ -275,7 +530,6 @@ fun ParametricEqGraph(
             strokeWidth = 1f
         )
 
-        // Live FFT background silhouette
         if (fftMagnitudes != null && fftMagnitudes.isNotEmpty()) {
             val fftPath = Path()
             fftPath.moveTo(padL, padT + plotH)
@@ -294,7 +548,6 @@ fun ParametricEqGraph(
             drawPath(fftPath, color = Color(0xFF00F0FF).copy(alpha = 0.14f))
         }
 
-        // Combined Parametric EQ bell curve
         val curvePath = Path()
         val steps = 80
         for (s in 0..steps) {
@@ -305,15 +558,15 @@ fun ParametricEqGraph(
             val y = padT + plotH * (1f - mult / 3f)
             if (s == 0) curvePath.moveTo(x, y) else curvePath.lineTo(x, y)
         }
+        val gradColors = bands.map { VisualizerMath.parseHexColor(it.color) }.ifEmpty {
+            listOf(Color(0xFFFF2667), Color(0xFF00F0FF))
+        }
         drawPath(
             path = curvePath,
-            brush = Brush.horizontalGradient(
-                listOf(Color(0xFFFF2667), Color(0xFFFF9900), Color(0xFF00F0FF), Color(0xFFC04DFF))
-            ),
+            brush = Brush.horizontalGradient(gradColors),
             style = Stroke(width = 3f)
         )
 
-        // 5 Interactive Band Nodes
         bands.forEachIndexed { idx, band ->
             val nx = padL + VisualizerMath.hzToNormLog(band.freq) * plotW
             val ny = padT + plotH * (1f - (band.gain.coerceIn(0f, 3f) / 3f))

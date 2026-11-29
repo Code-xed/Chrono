@@ -7,7 +7,9 @@ import com.chrono.library.MusicLibraryRepository
 import com.chrono.playback.PlaybackController
 import com.chrono.playback.PlaybackState
 import com.chrono.visualizer.model.BuiltinPresets
+import com.chrono.visualizer.model.ConfigNormalizer
 import com.chrono.visualizer.model.ParametricEqBand
+import com.chrono.visualizer.model.PlayerControlsTheme
 import com.chrono.visualizer.model.VisualizerConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,8 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 enum class ChronoDestination {
     VISUALIZER,
@@ -26,12 +26,16 @@ enum class ChronoDestination {
     NOW_PLAYING,
 }
 
-enum class InspectorTab(val label: String) {
-    PRESETS("Presets"),
-    LAYERS("Layers"),
-    IMPACT("EQ / Hit"),
-    PARTICLES("Atom"),
-    BACKDROP("Scene"),
+enum class InspectorCategory(val label: String) {
+    GENERAL("General"),
+    RENDERING("Rendering"),
+    AUDIO_RESPONSE("Audio"),
+    AUDIO_BANDS("Bands"),
+    COLORS("Colors"),
+    EMBLEM("Emblem"),
+    PARTICLES("Particles"),
+    BACKGROUND("Scene"),
+    PLAYER_CONTROLS("Player"),
 }
 
 data class LibraryUiState(
@@ -46,15 +50,10 @@ class ChronoStateHolder(
     private val libraryRepository: MusicLibraryRepository,
     val playbackController: PlaybackController,
     val fftSource: AudioFftSource,
+    private val preferencesStore: ChronoPreferencesStore,
     private val artworkLoader: suspend (String?) -> ImageBitmap?,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-        encodeDefaults = true
-    }
 
     private val _destination = MutableStateFlow(ChronoDestination.VISUALIZER)
     val destination: StateFlow<ChronoDestination> = _destination.asStateFlow()
@@ -64,17 +63,22 @@ class ChronoStateHolder(
 
     val playbackState: StateFlow<PlaybackState> = playbackController.state
 
-    private val _visualizerConfig = MutableStateFlow(BuiltinPresets.all.first())
+    private val _visualizerConfig = MutableStateFlow(
+        preferencesStore.loadVisualizerConfig() ?: BuiltinPresets.all.first()
+    )
     val visualizerConfig: StateFlow<VisualizerConfig> = _visualizerConfig.asStateFlow()
 
-    private val _customPresets = MutableStateFlow<List<VisualizerConfig>>(emptyList())
+    private val _customPresets = MutableStateFlow(preferencesStore.loadCustomPresets())
     val customPresets: StateFlow<List<VisualizerConfig>> = _customPresets.asStateFlow()
+
+    private val _playerControlsTheme = MutableStateFlow(preferencesStore.loadPlayerControlsTheme())
+    val playerControlsTheme: StateFlow<PlayerControlsTheme> = _playerControlsTheme.asStateFlow()
 
     private val _inspectorOpen = MutableStateFlow(false)
     val inspectorOpen: StateFlow<Boolean> = _inspectorOpen.asStateFlow()
 
-    private val _activeInspectorTab = MutableStateFlow(InspectorTab.PRESETS)
-    val activeInspectorTab: StateFlow<InspectorTab> = _activeInspectorTab.asStateFlow()
+    private val _activeCategory = MutableStateFlow(InspectorCategory.GENERAL)
+    val activeCategory: StateFlow<InspectorCategory> = _activeCategory.asStateFlow()
 
     private val _selectedEqBandIndex = MutableStateFlow(0)
     val selectedEqBandIndex: StateFlow<Int> = _selectedEqBandIndex.asStateFlow()
@@ -84,6 +88,9 @@ class ChronoStateHolder(
 
     private val _currentArtwork = MutableStateFlow<ImageBitmap?>(null)
     val currentArtwork: StateFlow<ImageBitmap?> = _currentArtwork.asStateFlow()
+
+    private val _customLogo = MutableStateFlow<ImageBitmap?>(null)
+    val customLogo: StateFlow<ImageBitmap?> = _customLogo.asStateFlow()
 
     private val _customBackdrop = MutableStateFlow<ImageBitmap?>(null)
     val customBackdrop: StateFlow<ImageBitmap?> = _customBackdrop.asStateFlow()
@@ -120,8 +127,8 @@ class ChronoStateHolder(
         _inspectorOpen.value = open
     }
 
-    fun setActiveInspectorTab(tab: InspectorTab) {
-        _activeInspectorTab.value = tab
+    fun setActiveCategory(category: InspectorCategory) {
+        _activeCategory.value = category
     }
 
     fun setSelectedEqBandIndex(idx: Int) {
@@ -136,17 +143,35 @@ class ChronoStateHolder(
         _toastMessage.value = message
     }
 
+    fun setCustomLogo(bitmap: ImageBitmap?) {
+        _customLogo.value = bitmap
+        showToast(if (bitmap != null) "Custom emblem updated" else "Custom emblem cleared")
+    }
+
+    fun setCustomBackdrop(bitmap: ImageBitmap?) {
+        _customBackdrop.value = bitmap
+        if (bitmap != null) {
+            updateVisualizerConfig { it.copy(bgType = com.chrono.visualizer.model.BackdropType.CUSTOM) }
+            showToast("Custom backdrop applied")
+        }
+    }
+
     fun updateVisualizerConfig(transform: (VisualizerConfig) -> VisualizerConfig) {
-        _visualizerConfig.update(transform)
+        _visualizerConfig.update { prev ->
+            val next = transform(prev)
+            preferencesStore.saveVisualizerConfig(next)
+            next
+        }
     }
 
     fun applyPreset(preset: VisualizerConfig) {
         _visualizerConfig.value = preset
+        preferencesStore.saveVisualizerConfig(preset)
         showToast("Preset: ${preset.name}")
     }
 
     fun updateEqBand(index: Int, transform: (ParametricEqBand) -> ParametricEqBand) {
-        _visualizerConfig.update { cfg ->
+        updateVisualizerConfig { cfg ->
             val updated = cfg.parametricEQ.mapIndexed { i, band ->
                 if (i == index) transform(band) else band
             }
@@ -155,41 +180,65 @@ class ChronoStateHolder(
     }
 
     fun resetFlatEq() {
-        _visualizerConfig.update { cfg ->
-            cfg.copy(
-                parametricEQ = cfg.parametricEQ.map { it.copy(gain = 1f, enabled = true) }
-            )
+        updateVisualizerConfig { cfg ->
+            cfg.copy(parametricEQ = cfg.parametricEQ.map { it.copy(gain = 1f, enabled = true) })
         }
         showToast("Parametric EQ flattened")
     }
 
     fun saveCustomPreset(name: String) {
-        val clean = name.trim().ifEmpty { "Custom Studio ${customPresets.value.size + 1}" }
+        val clean = name.trim().ifEmpty { "Custom Studio ${_customPresets.value.size + 1}" }
         val saved = _visualizerConfig.value.copy(
             id = "custom-${clean.lowercase().replace(" ", "-")}-${_customPresets.value.size}",
             name = clean,
             tag = "Custom"
         )
-        _customPresets.update { listOf(saved) + it }
+        _customPresets.update { list ->
+            val next = listOf(saved) + list
+            preferencesStore.saveCustomPresets(next)
+            next
+        }
         _visualizerConfig.value = saved
+        preferencesStore.saveVisualizerConfig(saved)
         showToast("Saved \"$clean\"")
     }
 
     fun deleteCustomPreset(id: String) {
-        _customPresets.update { list -> list.filterNot { it.id == id } }
+        _customPresets.update { list ->
+            val next = list.filterNot { it.id == id }
+            preferencesStore.saveCustomPresets(next)
+            next
+        }
     }
 
-    fun exportCurrentPresetJson(): String {
-        return json.encodeToString(_visualizerConfig.value)
-    }
+    fun exportCurrentPresetJson(): String = ConfigNormalizer.exportToJson(_visualizerConfig.value)
 
     fun importPresetJson(rawJson: String) {
-        runCatching {
-            val parsed = json.decodeFromString<VisualizerConfig>(rawJson)
-            applyPreset(parsed)
-        }.onFailure {
-            showToast("Invalid preset JSON")
+        when (val result = ConfigNormalizer.importFromJson(rawJson, VisualizerConfig())) {
+            is ConfigNormalizer.ImportResult.Success -> {
+                applyPreset(result.config)
+                val warnNote = if (result.warnings.isNotEmpty()) " (${result.warnings.size} fallback)" else ""
+                showToast("Imported \"${result.config.name}\"$warnNote")
+            }
+            is ConfigNormalizer.ImportResult.Error -> {
+                showToast("Import failed: ${result.message}")
+            }
         }
+    }
+
+    fun updatePlayerControlsTheme(transform: (PlayerControlsTheme) -> PlayerControlsTheme) {
+        _playerControlsTheme.update { prev ->
+            val next = transform(prev)
+            preferencesStore.savePlayerControlsTheme(next)
+            next
+        }
+    }
+
+    fun resetPlayerControlsTheme() {
+        val def = PlayerControlsTheme()
+        _playerControlsTheme.value = def
+        preferencesStore.savePlayerControlsTheme(def)
+        showToast("Player control colors reset")
     }
 
     fun onStoragePermissionUpdated(granted: Boolean) {

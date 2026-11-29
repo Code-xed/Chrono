@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -44,11 +43,14 @@ import androidx.compose.ui.unit.sp
 import com.chrono.playback.PlaybackState
 import com.chrono.playback.RepeatMode
 import com.chrono.visualizer.engine.VisualizerMath
+import com.chrono.visualizer.model.PlayerControlsTheme
+import com.chrono.visualizer.ui.parseFlexibleColor
 
 @Composable
 fun TransportDock(
     visible: Boolean,
     playbackState: PlaybackState,
+    playerTheme: PlayerControlsTheme,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -60,6 +62,12 @@ fun TransportDock(
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val fgColor = parseFlexibleColor(playerTheme.foregroundColor)
+    val bgColor = parseFlexibleColor(playerTheme.backgroundColor)
+    val iconColor = parseFlexibleColor(playerTheme.iconColor)
+    val btnContainerColor = parseFlexibleColor(playerTheme.buttonContainerColor)
+    val accentColor = parseFlexibleColor(playerTheme.accentColor)
+
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
@@ -69,10 +77,10 @@ fun TransportDock(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF070A14).copy(alpha = 0.86f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                .background(bgColor)
+                .border(1.dp, fgColor.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -88,73 +96,96 @@ fun TransportDock(
                     text = VisualizerMath.formatTime(pos / 1000f),
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = Color(0xFF94A3B8)
+                    color = fgColor.copy(alpha = 0.72f)
                 )
                 Slider(
                     value = pos.toFloat() / duration.toFloat(),
                     onValueChange = { frac -> onSeek((frac * duration).toLong()) },
                     modifier = Modifier.weight(1f),
                     colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFF22D3EE),
-                        activeTrackColor = Color(0xFF06B6D4),
-                        inactiveTrackColor = Color.White.copy(alpha = 0.15f)
+                        thumbColor = accentColor,
+                        activeTrackColor = accentColor,
+                        inactiveTrackColor = fgColor.copy(alpha = 0.18f)
                     )
                 )
                 Text(
                     text = VisualizerMath.formatTime(duration / 1000f),
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = Color(0xFF94A3B8)
+                    color = fgColor.copy(alpha = 0.72f)
                 )
             }
 
-            // Main Controls Row
+            // Main Controls Row (transparent button containers by default)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onToggleShuffle, modifier = Modifier.size(34.dp)) {
+                IconButton(
+                    onClick = onToggleShuffle,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(btnContainerColor)
+                ) {
                     Icon(
                         Icons.Default.Shuffle,
                         contentDescription = "Shuffle",
-                        tint = if (playbackState.shuffleEnabled) Color(0xFF22D3EE) else Color(0xFF94A3B8),
+                        tint = if (playbackState.shuffleEnabled) accentColor else iconColor.copy(alpha = 0.65f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
-                IconButton(onClick = onPrevious, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(24.dp))
+                IconButton(
+                    onClick = onPrevious,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(btnContainerColor)
+                ) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = iconColor, modifier = Modifier.size(24.dp))
                 }
 
                 Box(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(listOf(Color(0xFF06B6D4), Color(0xFFD946EF)))
-                        ),
+                        .background(btnContainerColor)
+                        .border(1.5.dp, accentColor.copy(alpha = 0.75f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     IconButton(onClick = onTogglePlayPause) {
                         Icon(
                             imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                            tint = Color.White,
+                            tint = iconColor,
                             modifier = Modifier.size(26.dp)
                         )
                     }
                 }
 
-                IconButton(onClick = onNext, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(24.dp))
+                IconButton(
+                    onClick = onNext,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(btnContainerColor)
+                ) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = iconColor, modifier = Modifier.size(24.dp))
                 }
 
-                IconButton(onClick = onCycleRepeat, modifier = Modifier.size(34.dp)) {
+                IconButton(
+                    onClick = onCycleRepeat,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(btnContainerColor)
+                ) {
                     Icon(
                         imageVector = if (playbackState.repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                         contentDescription = "Repeat Mode",
-                        tint = if (playbackState.repeatMode != RepeatMode.OFF) Color(0xFF22D3EE) else Color(0xFF94A3B8),
+                        tint = if (playbackState.repeatMode != RepeatMode.OFF) accentColor else iconColor.copy(alpha = 0.65f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -163,28 +194,40 @@ fun TransportDock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    IconButton(onClick = onToggleMute, modifier = Modifier.size(32.dp)) {
+                    IconButton(
+                        onClick = onToggleMute,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(btnContainerColor)
+                    ) {
                         Icon(
                             imageVector = if (playbackState.isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
                             contentDescription = "Mute",
-                            tint = if (playbackState.isMuted) Color(0xFFF43F5E) else Color(0xFFCBD5E1),
+                            tint = if (playbackState.isMuted) Color(0xFFF43F5E) else iconColor.copy(alpha = 0.85f),
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     Slider(
                         value = if (playbackState.isMuted) 0f else playbackState.volume,
                         onValueChange = onVolumeChange,
-                        modifier = Modifier.size(width = 64.dp, height = 24.dp),
+                        modifier = Modifier.size(width = 60.dp, height = 24.dp),
                         colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color(0xFF22D3EE),
-                            inactiveTrackColor = Color.White.copy(alpha = 0.15f)
+                            thumbColor = fgColor,
+                            activeTrackColor = accentColor,
+                            inactiveTrackColor = fgColor.copy(alpha = 0.18f)
                         )
                     )
                 }
 
-                IconButton(onClick = onOpenQueue, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.QueueMusic, contentDescription = "Queue", tint = Color(0xFFCBD5E1), modifier = Modifier.size(19.dp))
+                IconButton(
+                    onClick = onOpenQueue,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(btnContainerColor)
+                ) {
+                    Icon(Icons.Default.QueueMusic, contentDescription = "Queue", tint = iconColor.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
                 }
             }
         }

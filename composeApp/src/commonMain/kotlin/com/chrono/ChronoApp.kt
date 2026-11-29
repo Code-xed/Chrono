@@ -43,18 +43,24 @@ import kotlinx.coroutines.delay
 fun ChronoApp(
     stateHolder: ChronoStateHolder,
     onRequestPermissions: () -> Unit,
+    onImportJsonFile: () -> Unit,
+    onExportJsonFile: () -> Unit,
+    onPickEmblemImage: () -> Unit,
+    onPickBackdropImage: () -> Unit,
 ) {
     val destination by stateHolder.destination.collectAsState()
     val libraryState by stateHolder.libraryState.collectAsState()
     val playbackState by stateHolder.playbackState.collectAsState()
     val config by stateHolder.visualizerConfig.collectAsState()
     val customPresets by stateHolder.customPresets.collectAsState()
+    val playerTheme by stateHolder.playerControlsTheme.collectAsState()
     val inspectorOpen by stateHolder.inspectorOpen.collectAsState()
-    val activeTab by stateHolder.activeInspectorTab.collectAsState()
+    val activeCategory by stateHolder.activeCategory.collectAsState()
     val selectedEqIdx by stateHolder.selectedEqBandIndex.collectAsState()
     val zenMode by stateHolder.zenMode.collectAsState()
     val fftFrame by stateHolder.fftSource.fftFrame.collectAsState()
     val currentArtwork by stateHolder.currentArtwork.collectAsState()
+    val customLogo by stateHolder.customLogo.collectAsState()
     val customBackdrop by stateHolder.customBackdrop.collectAsState()
     val toastMessage by stateHolder.toastMessage.collectAsState()
 
@@ -63,7 +69,7 @@ fun ChronoApp(
 
     LaunchedEffect(toastMessage) {
         if (toastMessage != null) {
-            delay(2400L)
+            delay(2600L)
             stateHolder.showToast(null)
         }
     }
@@ -81,17 +87,17 @@ fun ChronoApp(
                 .fillMaxSize()
                 .background(Color.Black)
         ) {
-            // 1. Native Compose Visualizer Canvas (always rendered in background)
+            // 1. Native Compose Visualizer Canvas
             VisualizerCanvas(
                 config = config,
                 fftFrame = fftFrame,
-                centerArtwork = currentArtwork,
+                centerArtwork = customLogo ?: currentArtwork,
                 customBackdrop = customBackdrop,
                 onFpsUpdated = { fps = it },
                 modifier = Modifier.fillMaxSize()
             )
 
-            // 2. Destination Overlay (Visualizer HUD vs Music Library)
+            // 2. Destination Overlay
             AnimatedContent(
                 targetState = destination,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -132,6 +138,7 @@ fun ChronoApp(
                                 presetName = config.name,
                                 fps = fps,
                                 inspectorOpen = inspectorOpen,
+                                playerTheme = playerTheme,
                                 onOpenLibrary = { stateHolder.navigateTo(ChronoDestination.LIBRARY) },
                                 onToggleZen = { stateHolder.setZenMode(true) },
                                 onToggleInspector = { stateHolder.setInspectorOpen(!inspectorOpen) },
@@ -148,20 +155,28 @@ fun ChronoApp(
 
                             StudioInspectorDrawer(
                                 visible = !zenMode && inspectorOpen,
-                                activeTab = activeTab,
+                                activeCategory = activeCategory,
                                 config = config,
                                 customPresets = customPresets,
+                                playerTheme = playerTheme,
                                 selectedEqIdx = selectedEqIdx,
                                 fftMagnitudes = fftFrame.magnitudes,
                                 onClose = { stateHolder.setInspectorOpen(false) },
-                                onSelectTab = { stateHolder.setActiveInspectorTab(it) },
+                                onSelectCategory = { stateHolder.setActiveCategory(it) },
                                 onApplyPreset = { stateHolder.applyPreset(it) },
                                 onSaveCustomPreset = { stateHolder.saveCustomPreset(it) },
                                 onDeleteCustomPreset = { stateHolder.deleteCustomPreset(it) },
+                                onImportJsonFile = onImportJsonFile,
+                                onExportJsonFile = onExportJsonFile,
+                                onPickEmblemImage = onPickEmblemImage,
+                                onClearEmblemImage = { stateHolder.setCustomLogo(null) },
+                                onPickBackdropImage = onPickBackdropImage,
                                 onUpdateConfig = { stateHolder.updateVisualizerConfig(it) },
                                 onSelectEqBand = { stateHolder.setSelectedEqBandIndex(it) },
                                 onUpdateEqBand = { idx, fn -> stateHolder.updateEqBand(idx, fn) },
                                 onResetFlatEq = { stateHolder.resetFlatEq() },
+                                onUpdatePlayerTheme = { stateHolder.updatePlayerControlsTheme(it) },
+                                onResetPlayerTheme = { stateHolder.resetPlayerControlsTheme() },
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
                                     .padding(top = 64.dp, end = 12.dp, bottom = 126.dp)
@@ -175,6 +190,7 @@ fun ChronoApp(
             TransportDock(
                 visible = !zenMode,
                 playbackState = playbackState,
+                playerTheme = playerTheme,
                 onTogglePlayPause = { stateHolder.playbackController.togglePlayPause() },
                 onPrevious = { stateHolder.playbackController.previous() },
                 onNext = { stateHolder.playbackController.next() },

@@ -113,11 +113,18 @@ fun TopHudBar(
     presetName: String,
     fps: Int,
     inspectorOpen: Boolean,
+    playerTheme: com.chrono.visualizer.model.PlayerControlsTheme,
     onOpenLibrary: () -> Unit,
     onToggleZen: () -> Unit,
     onToggleInspector: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val fgColor = parseFlexibleColor(playerTheme.foregroundColor)
+    val bgColor = parseFlexibleColor(playerTheme.backgroundColor)
+    val iconColor = parseFlexibleColor(playerTheme.iconColor)
+    val btnContainerColor = parseFlexibleColor(playerTheme.buttonContainerColor)
+    val accentColor = parseFlexibleColor(playerTheme.accentColor)
+
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
@@ -127,7 +134,7 @@ fun TopHudBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -136,8 +143,8 @@ fun TopHudBar(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF070A14).copy(alpha = 0.78f))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                    .background(bgColor)
+                    .border(1.dp, fgColor.copy(alpha = 0.14f), RoundedCornerShape(50))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -146,21 +153,21 @@ fun TopHudBar(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(if (isPlaying) Color(0xFF10B981) else Color(0xFF64748B))
+                        .background(if (isPlaying) Color(0xFF10B981) else fgColor.copy(alpha = 0.4f))
                 )
                 Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
                         text = trackTitle,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = fgColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "$trackArtist • $presetName",
                         fontSize = 10.sp,
-                        color = Color(0xFF94A3B8),
+                        color = fgColor.copy(alpha = 0.65f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -169,7 +176,7 @@ fun TopHudBar(
                     text = "$fps FPS",
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = Color(0xFF22D3EE),
+                    color = accentColor,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -186,10 +193,10 @@ fun TopHudBar(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF070A14).copy(alpha = 0.78f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                        .background(btnContainerColor)
+                        .border(1.dp, fgColor.copy(alpha = 0.14f), CircleShape)
                 ) {
-                    Icon(Icons.Default.LibraryMusic, contentDescription = "Music Library", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.LibraryMusic, contentDescription = "Music Library", tint = iconColor, modifier = Modifier.size(18.dp))
                 }
 
                 IconButton(
@@ -197,22 +204,22 @@ fun TopHudBar(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF070A14).copy(alpha = 0.78f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                        .background(btnContainerColor)
+                        .border(1.dp, fgColor.copy(alpha = 0.14f), CircleShape)
                 ) {
-                    Icon(Icons.Default.VisibilityOff, contentDescription = "Zen Mode", tint = Color(0xFFCBD5E1), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.VisibilityOff, contentDescription = "Zen Mode", tint = iconColor.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                 }
 
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(
-                            if (inspectorOpen) Color(0xFF06B6D4).copy(alpha = 0.30f)
-                            else Color(0xFF070A14).copy(alpha = 0.78f)
+                            if (inspectorOpen) accentColor.copy(alpha = 0.24f)
+                            else btnContainerColor
                         )
                         .border(
                             1.dp,
-                            if (inspectorOpen) Color(0xFF22D3EE).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.14f),
+                            if (inspectorOpen) accentColor.copy(alpha = 0.7f) else fgColor.copy(alpha = 0.14f),
                             RoundedCornerShape(50)
                         )
                         .clickable(onClick = onToggleInspector)
@@ -220,8 +227,8 @@ fun TopHudBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Default.Tune, contentDescription = "Studio Inspector", tint = Color.White, modifier = Modifier.size(16.dp))
-                    Text("Studio", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Icon(Icons.Default.Tune, contentDescription = "Studio Inspector", tint = iconColor, modifier = Modifier.size(16.dp))
+                    Text("Studio", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = fgColor)
                 }
             }
         }
