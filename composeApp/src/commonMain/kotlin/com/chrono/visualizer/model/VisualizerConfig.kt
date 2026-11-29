@@ -87,7 +87,8 @@ enum class BackdropType(val id: String, val label: String) {
     NCS("ncs", "NCS Starry Sky"),
     CYBER("cyber", "Cyber Horizon"),
     VOID("void", "Pure OLED Void"),
-    CUSTOM("custom", "Custom Image");
+    CUSTOM("custom", "Custom Image"),
+    VIDEO("video", "Loop Video");
 
     companion object {
         fun fromId(id: String): BackdropType = entries.find { it.id == id } ?: TWILIGHT
@@ -267,6 +268,8 @@ data class VisualizerConfig(
     val bgCustomScaleX: Float = 1f,
     val bgCustomScaleY: Float = 1f,
     val artworkAsBackdrop: Boolean = false,
+    val videoBackdropUri: String? = null,
+    val autoFetchAnimatedArtwork: Boolean = false,
     val renderScale: RenderScale = RenderScale.AUTO,
     // v2: Modulation Matrix, Safety & Adaptive Theming
     val modulationRoutes: List<ModulationRoute> = emptyList(),

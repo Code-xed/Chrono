@@ -176,6 +176,8 @@ object ConfigNormalizer {
             bgCustomScaleX = flt("bgCustomScaleX", base.bgCustomScaleX, 0.2f, 4.0f),
             bgCustomScaleY = flt("bgCustomScaleY", base.bgCustomScaleY, 0.2f, 4.0f),
             artworkAsBackdrop = bool("artworkAsBackdrop", base.artworkAsBackdrop),
+            videoBackdropUri = (obj["videoBackdropUri"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: base.videoBackdropUri,
+            autoFetchAnimatedArtwork = bool("autoFetchAnimatedArtwork", base.autoFetchAnimatedArtwork),
             renderScale = enumVal("renderScale", base.renderScale, { id -> RenderScale.entries.find { it.id == id } }, RenderScale.entries),
             modulationRoutes = parseModulationRoutes(obj, base.modulationRoutes),
             safetyLimiterEnabled = bool("safetyLimiterEnabled", base.safetyLimiterEnabled),

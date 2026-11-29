@@ -558,6 +558,7 @@ class VisualizerEngine {
             }
             BackdropType.CYBER -> drawRect(brush = cyberBrush)
             BackdropType.CUSTOM -> drawRect(Color.Black)
+            BackdropType.VIDEO -> Unit // Transparent so VideoBackdropLayer shows through
         }
 
         val activeBackdrop = when {

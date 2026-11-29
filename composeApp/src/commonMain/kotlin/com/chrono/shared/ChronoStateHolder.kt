@@ -1,6 +1,8 @@
 package com.chrono.shared
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.chrono.artwork.AnimatedArtworkService
+import com.chrono.artwork.AnimatedArtworkStatus
 import com.chrono.audio.AudioFftSource
 import com.chrono.library.AudioTrack
 import com.chrono.library.MusicLibraryRepository
@@ -53,9 +55,12 @@ class ChronoStateHolder(
     val playbackController: PlaybackController,
     val fftSource: AudioFftSource,
     private val preferencesStore: ChronoPreferencesStore,
+    private val animatedArtworkService: AnimatedArtworkService,
     private val artworkLoader: suspend (String?) -> ImageBitmap?,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val animatedArtworkStatus: StateFlow<AnimatedArtworkStatus> = animatedArtworkService.status
 
     private val _destination = MutableStateFlow(ChronoDestination.VISUALIZER)
     val destination: StateFlow<ChronoDestination> = _destination.asStateFlow()
@@ -133,6 +138,9 @@ class ChronoStateHolder(
                     if (art != null && _visualizerConfig.value.adaptiveArtworkPalette) {
                         applyAdaptivePaletteFrom(art)
                     }
+                    if (_visualizerConfig.value.autoFetchAnimatedArtwork && state.currentTrack != null) {
+                        fetchAnimatedArtworkForTrack(state.currentTrack.artist, state.currentTrack.album)
+                    }
                 }
             }
         }
@@ -172,6 +180,39 @@ class ChronoStateHolder(
         if (bitmap != null) {
             updateVisualizerConfig { it.copy(bgType = com.chrono.visualizer.model.BackdropType.CUSTOM) }
             showToast("Custom backdrop applied")
+        }
+    }
+
+    fun setVideoBackdropUri(uri: String) {
+        updateVisualizerConfig {
+            it.copy(
+                bgType = com.chrono.visualizer.model.BackdropType.VIDEO,
+                videoBackdropUri = uri
+            )
+        }
+        showToast("Loop video backdrop applied")
+    }
+
+    fun fetchAnimatedArtworkForTrack(artist: String, album: String) {
+        scope.launch {
+            animatedArtworkService.fetchForTrack(artist, album)
+                .onSuccess { uri -> setVideoBackdropUri(uri) }
+                .onFailure { err -> showToast(err.message ?: "Animated art unavailable") }
+        }
+    }
+
+    fun fetchAnimatedArtworkByInput(input: String) {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return
+        scope.launch {
+            val result = if (trimmed.contains("apple.com") || trimmed.all { it.isDigit() }) {
+                animatedArtworkService.fetchForAppleMusicUrl(trimmed)
+            } else {
+                animatedArtworkService.fetchForTrack(artist = "", album = trimmed)
+            }
+            result
+                .onSuccess { uri -> setVideoBackdropUri(uri) }
+                .onFailure { err -> showToast(err.message ?: "Animated art unavailable") }
         }
     }
 

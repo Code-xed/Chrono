@@ -109,6 +109,10 @@ fun StudioInspectorDrawer(
     onPickEmblemImage: () -> Unit,
     onClearEmblemImage: () -> Unit,
     onPickBackdropImage: () -> Unit,
+    onPickLoopVideo: () -> Unit,
+    animatedArtworkStatus: com.chrono.artwork.AnimatedArtworkStatus,
+    onFetchAnimatedArtworkForTrack: () -> Unit,
+    onFetchAnimatedArtworkByInput: (String) -> Unit,
     onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
     onSelectEqBand: (Int) -> Unit,
     onUpdateEqBand: (Int, (ParametricEqBand) -> ParametricEqBand) -> Unit,
@@ -289,7 +293,15 @@ fun StudioInspectorDrawer(
                             InspectorCategory.COLORS -> ColorsCategory(config, onUpdateConfig)
                             InspectorCategory.EMBLEM -> EmblemCategory(config, onUpdateConfig, onPickEmblemImage, onClearEmblemImage)
                             InspectorCategory.PARTICLES -> ParticlesCategory(config, onUpdateConfig)
-                            InspectorCategory.BACKGROUND -> BackgroundCategory(config, onUpdateConfig, onPickBackdropImage)
+                            InspectorCategory.BACKGROUND -> BackgroundCategory(
+                                config = config,
+                                animatedArtworkStatus = animatedArtworkStatus,
+                                onUpdateConfig = onUpdateConfig,
+                                onPickBackdropImage = onPickBackdropImage,
+                                onPickLoopVideo = onPickLoopVideo,
+                                onFetchAnimatedArtworkForTrack = onFetchAnimatedArtworkForTrack,
+                                onFetchAnimatedArtworkByInput = onFetchAnimatedArtworkByInput,
+                            )
                             InspectorCategory.SAFETY -> SafetyCategory(config, onUpdateConfig)
                             InspectorCategory.PLAYER_CONTROLS -> PlayerControlsCategory(
                                 theme = playerTheme,
@@ -823,10 +835,16 @@ private fun ParticlesCategory(
 @Composable
 private fun BackgroundCategory(
     config: VisualizerConfig,
+    animatedArtworkStatus: com.chrono.artwork.AnimatedArtworkStatus,
     onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
     onPickBackdropImage: () -> Unit,
+    onPickLoopVideo: () -> Unit,
+    onFetchAnimatedArtworkForTrack: () -> Unit,
+    onFetchAnimatedArtworkByInput: (String) -> Unit,
 ) {
-    CollapsibleSection("Procedural & Custom Backdrop", initiallyExpanded = true) {
+    var artworkQuery by remember { mutableStateOf("") }
+
+    CollapsibleSection("Procedural, Image & Loop Video", initiallyExpanded = true) {
         SegmentedPills(
             options = BackdropType.entries.filter { it != BackdropType.CUSTOM }.map { it to it.label },
             selected = config.bgType,
@@ -836,14 +854,80 @@ private fun BackgroundCategory(
         StudioToggle("Use Music Artwork as Backdrop", config.artworkAsBackdrop) { v ->
             onUpdateConfig { it.copy(artworkAsBackdrop = v) }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Button(
+                onClick = onPickBackdropImage,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4).copy(alpha = 0.25f))
+            ) {
+                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF22D3EE))
+                Text(" Image", fontSize = 11.sp, color = Color.White)
+            }
+            Button(
+                onClick = onPickLoopVideo,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD946EF).copy(alpha = 0.25f))
+            ) {
+                Text("Pick Loop Video", fontSize = 11.sp, color = Color.White)
+            }
+        }
+    }
+
+    CollapsibleSection("Apple Music Animated Artwork", initiallyExpanded = true) {
+        StudioToggle("Auto-Fetch for Playing Track", config.autoFetchAnimatedArtwork) { v ->
+            onUpdateConfig { it.copy(autoFetchAnimatedArtwork = v) }
+        }
         Button(
-            onClick = onPickBackdropImage,
+            onClick = onFetchAnimatedArtworkForTrack,
+            enabled = !animatedArtworkStatus.isFetching,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4).copy(alpha = 0.25f))
         ) {
-            Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFF22D3EE))
-            Text(" Upload Custom Backdrop Image", fontSize = 11.sp, color = Color.White)
+            Text(
+                text = if (animatedArtworkStatus.isFetching) "Fetching..." else "Fetch for Current Track",
+                fontSize = 11.sp,
+                color = Color.White
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = artworkQuery,
+                onValueChange = { artworkQuery = it },
+                placeholder = { Text("Album name or Apple Music URL", fontSize = 11.sp, color = Color(0xFF64748B)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color(0xFF22D3EE),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.14f)
+                )
+            )
+            Button(
+                onClick = { onFetchAnimatedArtworkByInput(artworkQuery) },
+                enabled = !animatedArtworkStatus.isFetching && artworkQuery.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4))
+            ) {
+                Text("Go", fontSize = 11.sp)
+            }
+        }
+        animatedArtworkStatus.message?.let { msg ->
+            Text(msg, fontSize = 10.sp, color = Color(0xFF22D3EE))
+        }
+        animatedArtworkStatus.error?.let { err ->
+            Text(err, fontSize = 10.sp, color = Color(0xFFF43F5E))
         }
     }
 

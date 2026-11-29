@@ -122,7 +122,18 @@ fun VisualizerCanvas(
                 }
             )
     ) {
-        // Layer 1: Backdrop with real blur
+        // Layer 0: Optional Muted Loop Video Backdrop
+        if (config.bgType == BackdropType.VIDEO && !config.videoBackdropUri.isNullOrBlank()) {
+            com.chrono.artwork.VideoBackdropLayer(
+                videoUri = config.videoBackdropUri,
+                scaleMode = config.bgScaleMode,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (config.bgBlur > 0.5f) Modifier.blur(config.bgBlur.dp) else Modifier)
+            )
+        }
+
+        // Layer 1: Backdrop with real blur (transparent when VIDEO is active)
         Canvas(
             modifier = Modifier
                 .fillMaxSize()

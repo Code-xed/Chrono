@@ -47,6 +47,7 @@ fun ChronoApp(
     onExportJsonFile: () -> Unit,
     onPickEmblemImage: () -> Unit,
     onPickBackdropImage: () -> Unit,
+    onPickLoopVideo: () -> Unit,
 ) {
     val destination by stateHolder.destination.collectAsState()
     val libraryState by stateHolder.libraryState.collectAsState()
@@ -67,6 +68,7 @@ fun ChronoApp(
     val canUndo by stateHolder.canUndo.collectAsState()
     val canRedo by stateHolder.canRedo.collectAsState()
     val maxParticleCap by stateHolder.maxParticleCap.collectAsState()
+    val animatedArtworkStatus by stateHolder.animatedArtworkStatus.collectAsState()
 
     var fps by remember { mutableStateOf(60) }
     var showQueueSheet by remember { mutableStateOf(false) }
@@ -192,6 +194,19 @@ fun ChronoApp(
                                 onPickEmblemImage = onPickEmblemImage,
                                 onClearEmblemImage = { stateHolder.setCustomLogo(null) },
                                 onPickBackdropImage = onPickBackdropImage,
+                                onPickLoopVideo = onPickLoopVideo,
+                                animatedArtworkStatus = animatedArtworkStatus,
+                                onFetchAnimatedArtworkForTrack = {
+                                    val t = playbackState.currentTrack
+                                    if (t != null) {
+                                        stateHolder.fetchAnimatedArtworkForTrack(t.artist, t.album)
+                                    } else {
+                                        stateHolder.showToast("Play a track first or enter an album/URL")
+                                    }
+                                },
+                                onFetchAnimatedArtworkByInput = { query ->
+                                    stateHolder.fetchAnimatedArtworkByInput(query)
+                                },
                                 onUpdateConfig = { stateHolder.updateVisualizerConfig(it) },
                                 onSelectEqBand = { stateHolder.setSelectedEqBandIndex(it) },
                                 onUpdateEqBand = { idx, fn -> stateHolder.updateEqBand(idx, fn) },

@@ -14,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
+import com.chrono.artwork.AndroidAnimatedArtworkService
 import com.chrono.audio.Media3AudioProcessorFftSource
 import com.chrono.library.AndroidMediaStoreLibraryRepository
 import com.chrono.playback.AndroidMedia3PlaybackController
@@ -80,6 +81,16 @@ class MainActivity : ComponentActivity() {
             ?: stateHolder.showToast("Failed to load backdrop image.")
     }
 
+    private val pickVideoLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        stateHolder.setVideoBackdropUri(uri.toString())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -88,12 +99,14 @@ class MainActivity : ComponentActivity() {
         val playbackController = AndroidMedia3PlaybackController(applicationContext)
         val fftSource = Media3AudioProcessorFftSource()
         val preferencesStore = AndroidPreferencesStore(applicationContext)
+        val animatedArtworkService = AndroidAnimatedArtworkService(applicationContext)
 
         stateHolder = ChronoStateHolder(
             libraryRepository = libraryRepo,
             playbackController = playbackController,
             fftSource = fftSource,
             preferencesStore = preferencesStore,
+            animatedArtworkService = animatedArtworkService,
             artworkLoader = { uri -> libraryRepo.loadArtworkBitmap(uri) },
         )
 
@@ -118,6 +131,9 @@ class MainActivity : ComponentActivity() {
                 },
                 onPickBackdropImage = {
                     pickBackdropLauncher.launch(arrayOf("image/*"))
+                },
+                onPickLoopVideo = {
+                    pickVideoLauncher.launch(arrayOf("video/*"))
                 },
             )
         }
