@@ -612,13 +612,7 @@ class VisualizerEngine {
             val dstH = baseH.roundToInt().coerceAtLeast(1)
             val blurAlpha = (0.78f - (cfg.bgBlur / 24f) * 0.30f).coerceIn(0.25f, 0.85f)
 
-            val effectiveEffect = when {
-                cfg.bgEffectMode != BackdropEffectMode.NONE -> cfg.bgEffectMode
-                cfg.bgMirror -> BackdropEffectMode.MIRROR_H
-                else -> BackdropEffectMode.NONE
-            }
-
-            when (effectiveEffect) {
+            when (cfg.bgEffectMode) {
                 BackdropEffectMode.NONE -> {
                     drawImage(
                         image = activeBackdrop,

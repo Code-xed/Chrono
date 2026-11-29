@@ -164,7 +164,7 @@ object ConfigNormalizer {
             particleBassSizePulse = bool("particleBassSizePulse", base.particleBassSizePulse),
             particleBeatFlash = bool("particleBeatFlash", base.particleBeatFlash),
             bgType = enumVal("bgType", base.bgType, { id -> BackdropType.entries.find { it.id == id } }, BackdropType.entries),
-            bgMirror = bool("bgMirror", base.bgMirror),
+            bgMirror = false,
             bgBlur = flt("bgBlur", base.bgBlur, 0.0f, 24.0f),
             bgVignette = flt("bgVignette", base.bgVignette, 0.0f, 1.0f),
             bgBassZoom = flt("bgBassZoom", base.bgBassZoom, 0.0f, 2.0f),
