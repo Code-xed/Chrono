@@ -205,7 +205,7 @@ class VisualizerEngine {
         val dynamicRadius = baseRadius * (1f + bass * cfg.bassZoom * 0.16f + sub * cfg.bassZoom * 0.08f)
 
         with(scope) {
-            renderBackground(cfg, w, h, cx, cy, customBackdrop)
+            renderBackground(cfg, w, h, cx, cy, centerArtwork, customBackdrop)
             updateAndRenderParticles(cfg, dt, w, h, cx, cy, dynamicRadius)
             updateAndRenderShockwaves(cfg, dt, cx, cy, baseRadius)
             renderSpectrum(cfg, cx, cy, baseRadius, dynamicRadius)
@@ -417,6 +417,7 @@ class VisualizerEngine {
         h: Float,
         cx: Float,
         cy: Float,
+        centerArtwork: ImageBitmap?,
         customBackdrop: ImageBitmap?,
     ) {
         val bassFlash = (bands[1] * cfg.bgBassFlash * 0.28f).coerceIn(0f, 0.45f)
