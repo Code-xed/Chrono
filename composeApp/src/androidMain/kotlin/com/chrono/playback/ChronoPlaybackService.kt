@@ -13,9 +13,11 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.chrono.MainActivity
+import com.chrono.R
 import com.chrono.audio.ChronoFftAudioProcessor
 
 class ChronoPlaybackService : MediaSessionService() {
@@ -79,6 +81,11 @@ class ChronoPlaybackService : MediaSessionService() {
         session.setSessionExtras(
             Bundle().apply { putInt(EXTRA_AUDIO_SESSION_ID, exoPlayer.audioSessionId) }
         )
+
+        val notificationProvider = DefaultMediaNotificationProvider.Builder(this).build().apply {
+            setSmallIcon(R.drawable.ic_notification)
+        }
+        setMediaNotificationProvider(notificationProvider)
 
         player = exoPlayer
         mediaSession = session

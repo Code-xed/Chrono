@@ -1,3 +1,5 @@
+![Chrono Banner](docs/banner.png)
+
 # Chrono: Music Visualizer and Player (`0.1.0-alpha`)
 
 Chrono is a native Android music player and customizable real-time audio visualizer studio built with **Kotlin**, **Compose Multiplatform**, **Material 3**, and **AndroidX Media3**.
