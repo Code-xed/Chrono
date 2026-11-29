@@ -1,7 +1,7 @@
 package com.chrono.artwork
 
 import android.net.Uri
-import android.view.ViewGroup
+import android.view.LayoutInflater
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,6 +17,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.chrono.R
 import com.chrono.visualizer.model.BackdropScaleMode
 
 @OptIn(UnstableApi::class)
@@ -43,6 +44,7 @@ actual fun VideoBackdropLayer(
         runCatching {
             player.setMediaItem(MediaItem.fromUri(Uri.parse(videoUri)))
             player.prepare()
+            player.playWhenReady = true
             player.play()
         }
     }
@@ -62,17 +64,17 @@ actual fun VideoBackdropLayer(
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            val view = LayoutInflater.from(ctx).inflate(R.layout.video_backdrop_player, null) as PlayerView
+            view.apply {
                 useController = false
                 this.player = player
                 this.resizeMode = resizeMode
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
             }
         },
         update = { view ->
+            if (view.player !== player) {
+                view.player = player
+            }
             view.resizeMode = resizeMode
         }
     )

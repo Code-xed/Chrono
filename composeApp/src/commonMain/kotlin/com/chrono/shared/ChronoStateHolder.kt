@@ -120,8 +120,13 @@ class ChronoStateHolder(
 
     private var lastArtworkUri: String? = null
     private var lastSessionId: Int = 0
+    private var fallbackNonVideoBgType = com.chrono.visualizer.model.BackdropType.TWILIGHT
 
     init {
+        val initialBg = _visualizerConfig.value.bgType
+        if (initialBg != com.chrono.visualizer.model.BackdropType.VIDEO) {
+            fallbackNonVideoBgType = initialBg
+        }
         scope.launch {
             playbackController.state.collect { state ->
                 if (state.audioSessionId != 0 && state.audioSessionId != lastSessionId) {
@@ -139,7 +144,11 @@ class ChronoStateHolder(
                         applyAdaptivePaletteFrom(art)
                     }
                     if (_visualizerConfig.value.autoFetchAnimatedArtwork && state.currentTrack != null) {
-                        fetchAnimatedArtworkForTrack(state.currentTrack.artist, state.currentTrack.album)
+                        fetchAnimatedArtworkForTrack(
+                            artist = state.currentTrack.artist,
+                            album = state.currentTrack.album,
+                            clearOnMissing = true,
+                        )
                     }
                 }
             }
@@ -193,11 +202,25 @@ class ChronoStateHolder(
         showToast("Loop video backdrop applied")
     }
 
-    fun fetchAnimatedArtworkForTrack(artist: String, album: String) {
+    fun fetchAnimatedArtworkForTrack(
+        artist: String,
+        album: String,
+        clearOnMissing: Boolean = false,
+    ) {
         scope.launch {
             animatedArtworkService.fetchForTrack(artist, album)
                 .onSuccess { uri -> setVideoBackdropUri(uri) }
-                .onFailure { err -> showToast(err.message ?: "Animated art unavailable") }
+                .onFailure { err ->
+                    if (clearOnMissing && _visualizerConfig.value.bgType == com.chrono.visualizer.model.BackdropType.VIDEO) {
+                        updateVisualizerConfig {
+                            it.copy(
+                                bgType = fallbackNonVideoBgType,
+                                videoBackdropUri = null,
+                            )
+                        }
+                    }
+                    showToast(err.message ?: "Animated art unavailable")
+                }
         }
     }
 
@@ -263,6 +286,9 @@ class ChronoStateHolder(
     fun updateVisualizerConfig(transform: (VisualizerConfig) -> VisualizerConfig) {
         _visualizerConfig.update { prev ->
             val next = transform(prev)
+            if (next.bgType != com.chrono.visualizer.model.BackdropType.VIDEO) {
+                fallbackNonVideoBgType = next.bgType
+            }
             if (next != prev) {
                 pushUndoSnapshot(prev)
                 preferencesStore.saveVisualizerConfig(next)
