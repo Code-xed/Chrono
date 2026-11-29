@@ -105,6 +105,7 @@ object ConfigNormalizer {
         val parametricEQ = parseParametricEq(obj, base.parametricEQ)
 
         return base.copy(
+            schemaVersion = VisualizerConfig.CURRENT_SCHEMA_VERSION,
             id = str("id", base.id),
             name = str("name", base.name),
             tag = str("tag", base.tag),
@@ -175,7 +176,33 @@ object ConfigNormalizer {
             bgCustomScaleY = flt("bgCustomScaleY", base.bgCustomScaleY, 0.2f, 4.0f),
             artworkAsBackdrop = bool("artworkAsBackdrop", base.artworkAsBackdrop),
             renderScale = enumVal("renderScale", base.renderScale, { id -> RenderScale.entries.find { it.id == id } }, RenderScale.entries),
+            modulationRoutes = parseModulationRoutes(obj, base.modulationRoutes),
+            safetyLimiterEnabled = bool("safetyLimiterEnabled", base.safetyLimiterEnabled),
+            reduceMotion = bool("reduceMotion", base.reduceMotion),
+            adaptiveArtworkPalette = bool("adaptiveArtworkPalette", base.adaptiveArtworkPalette),
         )
+    }
+
+    private fun parseModulationRoutes(
+        obj: JsonObject,
+        defaultRoutes: List<ModulationRoute>,
+    ): List<ModulationRoute> {
+        val arr = obj["modulationRoutes"] as? JsonArray ?: return defaultRoutes
+        return arr.mapIndexedNotNull { idx, el ->
+            val r = el as? JsonObject ?: return@mapIndexedNotNull null
+            val id = (r["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: "route-$idx"
+            val srcName = (r["source"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val tgtName = (r["target"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val crvName = (r["curve"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val source = ModSource.entries.find { it.name.equals(srcName, ignoreCase = true) } ?: ModSource.BASS
+            val target = ModTarget.entries.find { it.name.equals(tgtName, ignoreCase = true) } ?: ModTarget.AMPLITUDE
+            val curve = ModCurve.entries.find { it.name.equals(crvName, ignoreCase = true) } ?: ModCurve.LINEAR
+            val amount = (r["amount"] as? JsonPrimitive)?.floatOrNull?.coerceIn(-2f, 2f) ?: 0.35f
+            val offset = (r["offset"] as? JsonPrimitive)?.floatOrNull?.coerceIn(-1f, 1f) ?: 0f
+            val invert = (r["invert"] as? JsonPrimitive)?.booleanOrNull ?: false
+            val enabled = (r["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true
+            ModulationRoute(id = id, source = source, target = target, curve = curve, amount = amount, offset = offset, invert = invert, enabled = enabled)
+        }
     }
 
     private fun parseParametricEq(

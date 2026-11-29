@@ -119,6 +119,53 @@ enum class RenderScale(val id: String, val label: String) {
 }
 
 @Serializable
+enum class ModSource(val label: String) {
+    SUB("Sub"),
+    BASS("Bass"),
+    LOW_MID("Snare"),
+    HIGH_MID("Vocal"),
+    HIGHS("Air"),
+    ONSET("Onset"),
+    BEAT_PHASE("Beat Phase"),
+    LOUDNESS("Loudness"),
+    CENTROID("Centroid"),
+    LFO_SINE("LFO Sine"),
+    LFO_TRI("LFO Tri"),
+}
+
+@Serializable
+enum class ModCurve(val label: String) {
+    LINEAR("Linear"),
+    EXP("Exp"),
+    LOG("Log"),
+    S_CURVE("S-Curve"),
+}
+
+@Serializable
+enum class ModTarget(val label: String) {
+    AMPLITUDE("Wave Amp"),
+    RADIUS("Base Radius"),
+    ROTATION("Rotation"),
+    GLOW("Glow"),
+    ZOOM("Bass Zoom"),
+    CHROMA("Chroma"),
+    PARTICLE_SURGE("Particle Surge"),
+    BLUR("Backdrop Blur"),
+}
+
+@Serializable
+data class ModulationRoute(
+    val id: String,
+    val source: ModSource = ModSource.BASS,
+    val target: ModTarget = ModTarget.AMPLITUDE,
+    val curve: ModCurve = ModCurve.LINEAR,
+    val amount: Float = 0.35f,
+    val offset: Float = 0f,
+    val invert: Boolean = false,
+    val enabled: Boolean = true,
+)
+
+@Serializable
 data class ParametricEqBand(
     val id: String,
     val label: String,
@@ -131,6 +178,7 @@ data class ParametricEqBand(
 
 @Serializable
 data class VisualizerConfig(
+    val schemaVersion: Int = 2,
     val id: String = "remix-nation-prism",
     val name: String = "Remix Nation Prism",
     val tag: String = "Chromatic Stack",
@@ -206,8 +254,14 @@ data class VisualizerConfig(
     val bgCustomScaleY: Float = 1f,
     val artworkAsBackdrop: Boolean = false,
     val renderScale: RenderScale = RenderScale.AUTO,
+    // v2: Modulation Matrix, Safety & Adaptive Theming
+    val modulationRoutes: List<ModulationRoute> = emptyList(),
+    val safetyLimiterEnabled: Boolean = true,
+    val reduceMotion: Boolean = false,
+    val adaptiveArtworkPalette: Boolean = false,
 ) {
     companion object {
+        const val CURRENT_SCHEMA_VERSION = 2
         const val MAX_PARTICLES = 1500
         const val RING_POINTS = 180
         const val MAX_LAYERS = 8

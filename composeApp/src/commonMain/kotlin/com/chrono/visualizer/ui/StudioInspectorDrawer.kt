@@ -25,13 +25,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Redo
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,6 +62,10 @@ import com.chrono.visualizer.model.BackdropScaleMode
 import com.chrono.visualizer.model.BackdropType
 import com.chrono.visualizer.model.BuiltinPresets
 import com.chrono.visualizer.model.EmblemStyle
+import com.chrono.visualizer.model.ModCurve
+import com.chrono.visualizer.model.ModSource
+import com.chrono.visualizer.model.ModTarget
+import com.chrono.visualizer.model.ModulationRoute
 import com.chrono.visualizer.model.ParametricEqBand
 import com.chrono.visualizer.model.ParticleColorMode
 import com.chrono.visualizer.model.ParticleEmitter
@@ -78,6 +85,12 @@ fun StudioInspectorDrawer(
     playerTheme: PlayerControlsTheme,
     selectedEqIdx: Int,
     fftMagnitudes: FloatArray?,
+    simpleMode: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onToggleSimpleMode: (Boolean) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onClose: () -> Unit,
     onSelectCategory: (InspectorCategory) -> Unit,
     onApplyPreset: (VisualizerConfig) -> Unit,
@@ -110,7 +123,7 @@ fun StudioInspectorDrawer(
                 .background(Color(0xFF070A14).copy(alpha = 0.92f))
                 .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
         ) {
-            // Header
+            // Header with Undo/Redo + Simple/Studio Mode
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -118,16 +131,42 @@ fun StudioInspectorDrawer(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("Chrono Studio", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Text(config.name, fontSize = 10.sp, color = Color(0xFF22D3EE), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Close Studio", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (simpleMode) Color(0xFF06B6D4).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, if (simpleMode) Color(0xFF22D3EE).copy(alpha = 0.6f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                            .clickable { onToggleSimpleMode(!simpleMode) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(if (simpleMode) "Simple" else "Studio", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    }
+                    IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Undo, contentDescription = "Undo", tint = if (canUndo) Color.White else Color(0xFF475569), modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Redo, contentDescription = "Redo", tint = if (canRedo) Color.White else Color(0xFF475569), modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close Studio", tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                    }
                 }
             }
 
-            // Scrollable Category Pills
+            // Scrollable Category Pills (curated in Simple mode)
+            val visibleCategories = if (simpleMode) {
+                listOf(InspectorCategory.GENERAL, InspectorCategory.COLORS, InspectorCategory.BACKGROUND, InspectorCategory.SAFETY, InspectorCategory.PLAYER_CONTROLS)
+            } else {
+                InspectorCategory.entries
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -135,7 +174,7 @@ fun StudioInspectorDrawer(
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                InspectorCategory.entries.forEach { cat ->
+                visibleCategories.forEach { cat ->
                     val active = cat == activeCategory
                     Box(
                         modifier = Modifier
@@ -196,10 +235,12 @@ fun StudioInspectorDrawer(
                                 onUpdateEqBand = onUpdateEqBand,
                                 onResetFlatEq = onResetFlatEq
                             )
+                            InspectorCategory.MODULATION -> ModulationCategory(config, onUpdateConfig)
                             InspectorCategory.COLORS -> ColorsCategory(config, onUpdateConfig)
                             InspectorCategory.EMBLEM -> EmblemCategory(config, onUpdateConfig, onPickEmblemImage, onClearEmblemImage)
                             InspectorCategory.PARTICLES -> ParticlesCategory(config, onUpdateConfig)
                             InspectorCategory.BACKGROUND -> BackgroundCategory(config, onUpdateConfig, onPickBackdropImage)
+                            InspectorCategory.SAFETY -> SafetyCategory(config, onUpdateConfig)
                             InspectorCategory.PLAYER_CONTROLS -> PlayerControlsCategory(
                                 theme = playerTheme,
                                 onUpdateTheme = onUpdatePlayerTheme,
@@ -572,6 +613,11 @@ private fun ColorsCategory(
     config: VisualizerConfig,
     onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
 ) {
+    CollapsibleSection("Adaptive Album Art Theming", initiallyExpanded = true) {
+        StudioToggle("Derive Palette from Music Artwork", config.adaptiveArtworkPalette) { v ->
+            onUpdateConfig { it.copy(adaptiveArtworkPalette = v) }
+        }
+    }
     CollapsibleSection("8-Layer Spectrum Palette", initiallyExpanded = true) {
         config.palette.forEachIndexed { idx, hex ->
             ColorPickerRow(
@@ -812,6 +858,132 @@ private fun BackgroundCategory(
         }
         StudioSlider("Bass Brightness Flash", config.bgBassFlash, 0f, 1.0f, 0.05f) { v ->
             onUpdateConfig { it.copy(bgBassFlash = v) }
+        }
+    }
+}
+
+@Composable
+private fun ModulationCategory(
+    config: VisualizerConfig,
+    onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
+) {
+    CollapsibleSection("Modulation Matrix (${config.modulationRoutes.size} Routes)", initiallyExpanded = true) {
+        Text(
+            text = "Route live audio features or LFOs to any visual parameter.",
+            fontSize = 11.sp,
+            color = Color(0xFF94A3B8)
+        )
+        Button(
+            onClick = {
+                onUpdateConfig { cfg ->
+                    val nextId = "route-${cfg.modulationRoutes.size + 1}"
+                    cfg.copy(
+                        modulationRoutes = cfg.modulationRoutes + ModulationRoute(
+                            id = nextId,
+                            source = ModSource.BASS,
+                            target = ModTarget.AMPLITUDE,
+                            curve = ModCurve.LINEAR,
+                            amount = 0.35f
+                        )
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF06B6D4).copy(alpha = 0.28f))
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFF22D3EE))
+            Text(" Add Modulation Route", fontSize = 11.sp, color = Color.White)
+        }
+
+        config.modulationRoutes.forEachIndexed { idx, route ->
+            CollapsibleSection("${route.source.label} -> ${route.target.label}", initiallyExpanded = true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Route #${idx + 1}", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                    IconButton(
+                        onClick = {
+                            onUpdateConfig { cfg ->
+                                cfg.copy(modulationRoutes = cfg.modulationRoutes.filterIndexed { i, _ -> i != idx })
+                            }
+                        },
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = "Remove route", tint = Color(0xFFF43F5E), modifier = Modifier.size(15.dp))
+                    }
+                }
+                StudioToggle("Enabled", route.enabled) { v ->
+                    onUpdateConfig { cfg ->
+                        cfg.copy(modulationRoutes = cfg.modulationRoutes.mapIndexed { i, r -> if (i == idx) r.copy(enabled = v) else r })
+                    }
+                }
+                SectionTitle("Source")
+                SegmentedPills(
+                    options = ModSource.entries.map { it to it.label },
+                    selected = route.source,
+                    columns = 3,
+                    onSelect = { s ->
+                        onUpdateConfig { cfg ->
+                            cfg.copy(modulationRoutes = cfg.modulationRoutes.mapIndexed { i, r -> if (i == idx) r.copy(source = s) else r })
+                        }
+                    }
+                )
+                SectionTitle("Target")
+                SegmentedPills(
+                    options = ModTarget.entries.map { it to it.label },
+                    selected = route.target,
+                    columns = 2,
+                    onSelect = { t ->
+                        onUpdateConfig { cfg ->
+                            cfg.copy(modulationRoutes = cfg.modulationRoutes.mapIndexed { i, r -> if (i == idx) r.copy(target = t) else r })
+                        }
+                    }
+                )
+                SectionTitle("Curve")
+                SegmentedPills(
+                    options = ModCurve.entries.map { it to it.label },
+                    selected = route.curve,
+                    columns = 4,
+                    onSelect = { c ->
+                        onUpdateConfig { cfg ->
+                            cfg.copy(modulationRoutes = cfg.modulationRoutes.mapIndexed { i, r -> if (i == idx) r.copy(curve = c) else r })
+                        }
+                    }
+                )
+                StudioSlider("Amount", route.amount, -1.5f, 1.5f, 0.05f) { v ->
+                    onUpdateConfig { cfg ->
+                        cfg.copy(modulationRoutes = cfg.modulationRoutes.mapIndexed { i, r -> if (i == idx) r.copy(amount = v) else r })
+                    }
+                }
+                StudioToggle("Invert Source", route.invert) { v ->
+                    onUpdateConfig { cfg ->
+                        cfg.copy(modulationRoutes = cfg.modulationRoutes.mapIndexed { i, r -> if (i == idx) r.copy(invert = v) else r })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SafetyCategory(
+    config: VisualizerConfig,
+    onUpdateConfig: ((VisualizerConfig) -> VisualizerConfig) -> Unit,
+) {
+    CollapsibleSection("Photosensitivity & Motion Safety", initiallyExpanded = true) {
+        Text(
+            text = "Flash limiter caps shockwaves and luminance flashes to <= 3 Hz. Reduce Motion disables shake, auto-rotation, and trails.",
+            fontSize = 11.sp,
+            color = Color(0xFF94A3B8)
+        )
+        StudioToggle("Photosensitivity Flash Limiter", config.safetyLimiterEnabled) { v ->
+            onUpdateConfig { it.copy(safetyLimiterEnabled = v) }
+        }
+        StudioToggle("Reduce Motion", config.reduceMotion) { v ->
+            onUpdateConfig { it.copy(reduceMotion = v) }
         }
     }
 }

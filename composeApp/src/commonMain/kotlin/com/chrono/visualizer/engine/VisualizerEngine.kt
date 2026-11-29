@@ -18,9 +18,13 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.chrono.audio.AudioFftFrame
 import com.chrono.visualizer.model.BackdropScaleMode
 import com.chrono.visualizer.model.BackdropType
 import com.chrono.visualizer.model.EmblemStyle
+import com.chrono.visualizer.model.ModCurve
+import com.chrono.visualizer.model.ModSource
+import com.chrono.visualizer.model.ModTarget
 import com.chrono.visualizer.model.ParticleColorMode
 import com.chrono.visualizer.model.ParticleEmitter
 import com.chrono.visualizer.model.ParticleShape
@@ -127,6 +131,26 @@ class VisualizerEngine {
     private var shakeY = 0f
     private var aberration = 0f
     private var shockwaveCooldown = 0f
+    private var flashCooldown = 0f
+    private var lastDt = 0.016f
+
+    // Zero-allocation Modulation Matrix target offsets
+    private val modOffsets = FloatArray(ModTarget.entries.size)
+
+    // Cached Brushes to avoid per-frame gradient allocations
+    private var cachedBgW = -1f
+    private var cachedBgH = -1f
+    private var cachedBgType: BackdropType? = null
+    private var cachedBgBrush: Brush? = null
+    private var cachedVignetteAlpha = -1f
+    private var cachedVignetteBrush: Brush? = null
+
+    private val twilightBrush = Brush.verticalGradient(
+        colors = listOf(Color(0xFF040712), Color(0xFF0A142E), Color(0xFF140B29), Color(0xFF03050C))
+    )
+    private val cyberBrush = Brush.verticalGradient(
+        colors = listOf(Color(0xFF070314), Color(0xFF1E0836), Color(0xFF0A1F38))
+    )
 
     init {
         for (i in 0 until MAX_PARTICLES) {
@@ -147,36 +171,81 @@ class VisualizerEngine {
         }
     }
 
-    fun stepAndDraw(
-        scope: DrawScope,
+    private fun evaluateModulation(cfg: VisualizerConfig, frame: AudioFftFrame?) {
+        modOffsets.fill(0f)
+        val routes = cfg.modulationRoutes
+        if (routes.isEmpty()) return
+
+        val lfoSine = 0.5f + 0.5f * sin(time * 2.1f)
+        val triPhase = (time * 0.45f) % 1f
+        val lfoTri = if (triPhase < 0.5f) triPhase * 2f else (1f - triPhase) * 2f
+
+        for (i in routes.indices) {
+            val r = routes[i]
+            if (!r.enabled) continue
+            var raw = when (r.source) {
+                ModSource.SUB -> bands[0]
+                ModSource.BASS -> bands[1]
+                ModSource.LOW_MID -> bands[2]
+                ModSource.HIGH_MID -> bands[3]
+                ModSource.HIGHS -> bands[4]
+                ModSource.ONSET -> frame?.onset ?: flux[1]
+                ModSource.BEAT_PHASE -> frame?.beatPhase ?: 0f
+                ModSource.LOUDNESS -> frame?.loudness ?: bands[1]
+                ModSource.CENTROID -> frame?.centroid ?: 0.5f
+                ModSource.LFO_SINE -> lfoSine
+                ModSource.LFO_TRI -> lfoTri
+            }.coerceIn(0f, 1.5f)
+
+            if (r.invert) raw = (1f - raw).coerceIn(0f, 1.5f)
+            val shaped = when (r.curve) {
+                ModCurve.LINEAR -> raw
+                ModCurve.EXP -> raw * raw
+                ModCurve.LOG -> ln(1f + raw * 3f) / ln(4f)
+                ModCurve.S_CURVE -> {
+                    val t = raw.coerceIn(0f, 1f)
+                    t * t * (3f - 2f * t)
+                }
+            }
+            modOffsets[r.target.ordinal] += shaped * r.amount + r.offset
+        }
+    }
+
+    fun stepFrame(
         cfg: VisualizerConfig,
-        fftMagnitudes: FloatArray?,
-        isAudioLive: Boolean,
-        sampleRate: Int,
+        fftFrame: AudioFftFrame?,
         dtSeconds: Float,
-        centerArtwork: ImageBitmap?,
-        customBackdrop: ImageBitmap?,
     ) {
         val dt = dtSeconds.coerceIn(0.001f, 0.05f)
+        lastDt = dt
         time += dt
         shockwaveCooldown = max(0f, shockwaveCooldown - dt)
+        flashCooldown = max(0f, flashCooldown - dt)
+
+        val fft = fftFrame?.magnitudes
+        val isAudioLive = fftFrame?.isActive == true
+        val sampleRate = fftFrame?.sampleRate ?: 44100
 
         rebuildEqLutIfNeeded(cfg, sampleRate)
-        analyzeAudio(cfg, fftMagnitudes, isAudioLive, sampleRate)
-        computeSpectrum(cfg, fftMagnitudes, isAudioLive, sampleRate)
+        analyzeAudio(cfg, fft, isAudioLive, sampleRate)
+        evaluateModulation(cfg, fftFrame)
+        computeSpectrum(cfg, fft, isAudioLive, sampleRate)
 
         val bass = bands[1]
         val sub = bands[0]
         val lowMidFlux = flux[2]
         val bassFlux = flux[1]
 
-        // Rotation
-        rotation += (cfg.autoRotate + bass * cfg.bassRotateBoost) * dt
+        // Rotation (disabled when reduceMotion is active)
+        if (!cfg.reduceMotion) {
+            val rotBoost = cfg.autoRotate + bass * cfg.bassRotateBoost + modOffsets[ModTarget.ROTATION.ordinal]
+            rotation += rotBoost * dt
+        }
 
         // Camera Shake & Chromatic Aberration transients
         val hitStrength = max(bassFlux, flux[0])
-        if (hitStrength > 0.22f) {
-            val impulse = hitStrength * cfg.shakeIntensity * 14f
+        if (!cfg.reduceMotion && hitStrength > 0.22f) {
+            val impulse = hitStrength * cfg.shakeIntensity * (if (cfg.safetyLimiterEnabled) 7f else 14f)
             shakeX = (Random.nextFloat() - 0.5f) * impulse
             shakeY = (Random.nextFloat() - 0.5f) * impulse
         } else {
@@ -190,27 +259,73 @@ class VisualizerEngine {
             aberration *= 0.84f
         }
 
-        // Shockwave spawn on heavy sub/bass transient
-        if (cfg.shockwaves && shockwaveCooldown <= 0f && (bassFlux > 0.32f || sub > 1.05f)) {
+        // Shockwave spawn on heavy sub/bass transient (capped <= 3/sec under safetyLimiterEnabled)
+        val minShockCooldown = if (cfg.safetyLimiterEnabled) 0.34f else 0.24f
+        if (cfg.shockwaves && !cfg.reduceMotion && shockwaveCooldown <= 0f && (bassFlux > 0.32f || sub > 1.05f)) {
             spawnShockwave()
-            shockwaveCooldown = 0.28f
+            shockwaveCooldown = minShockCooldown
         }
+    }
 
+    fun drawBackdrop(
+        scope: DrawScope,
+        cfg: VisualizerConfig,
+        centerArtwork: ImageBitmap?,
+        customBackdrop: ImageBitmap?,
+    ) {
+        val w = scope.size.width
+        val h = scope.size.height
+        val cx = w * 0.5f + shakeX
+        val cy = h * 0.5f + shakeY
+        with(scope) {
+            renderBackground(cfg, w, h, cx, cy, centerArtwork, customBackdrop)
+        }
+    }
+
+    fun drawForeground(
+        scope: DrawScope,
+        cfg: VisualizerConfig,
+        centerArtwork: ImageBitmap?,
+        maxParticleCap: Int = MAX_PARTICLES,
+    ) {
         val w = scope.size.width
         val h = scope.size.height
         val minDim = min(w, h)
         val cx = w * 0.5f + shakeX
         val cy = h * 0.5f + shakeY
-        val baseRadius = minDim * cfg.baseRadiusPct
-        val dynamicRadius = baseRadius * (1f + bass * cfg.bassZoom * 0.16f + sub * cfg.bassZoom * 0.08f)
+        val bass = bands[1]
+        val sub = bands[0]
+
+        val modRadius = (cfg.baseRadiusPct + modOffsets[ModTarget.RADIUS.ordinal] * 0.1f).coerceIn(0.08f, 0.45f)
+        val modZoom = max(0f, cfg.bassZoom + modOffsets[ModTarget.ZOOM.ordinal])
+        val baseRadius = minDim * modRadius
+        val dynamicRadius = baseRadius * (1f + bass * modZoom * 0.16f + sub * modZoom * 0.08f)
 
         with(scope) {
-            renderBackground(cfg, w, h, cx, cy, centerArtwork, customBackdrop)
-            updateAndRenderParticles(cfg, dt, w, h, cx, cy, dynamicRadius)
-            updateAndRenderShockwaves(cfg, dt, cx, cy, baseRadius)
+            updateAndRenderParticles(cfg, lastDt, w, h, cx, cy, dynamicRadius, maxParticleCap)
+            updateAndRenderShockwaves(cfg, lastDt, cx, cy, baseRadius)
             renderSpectrum(cfg, cx, cy, baseRadius, dynamicRadius)
             renderCenterEmblem(cfg, cx, cy, dynamicRadius, centerArtwork)
         }
+    }
+
+    fun stepAndDraw(
+        scope: DrawScope,
+        cfg: VisualizerConfig,
+        fftMagnitudes: FloatArray?,
+        isAudioLive: Boolean,
+        sampleRate: Int,
+        dtSeconds: Float,
+        centerArtwork: ImageBitmap?,
+        customBackdrop: ImageBitmap?,
+    ) {
+        stepFrame(
+            cfg = cfg,
+            fftFrame = if (fftMagnitudes != null) AudioFftFrame(fftMagnitudes, sampleRate, isAudioLive) else null,
+            dtSeconds = dtSeconds
+        )
+        drawBackdrop(scope, cfg, centerArtwork, customBackdrop)
+        drawForeground(scope, cfg, centerArtwork)
     }
 
     private fun analyzeAudio(
@@ -368,7 +483,7 @@ class VisualizerEngine {
                 }
             }
 
-            targetSpectrum[i] = (mag * cfg.waveAmplitude).coerceIn(0f, 2.6f)
+            targetSpectrum[i] = (mag * (cfg.waveAmplitude + modOffsets[ModTarget.AMPLITUDE.ordinal]).coerceIn(0.1f, 3.5f)).coerceIn(0f, 2.6f)
         }
 
         // Spatial smoothness passes
@@ -420,43 +535,27 @@ class VisualizerEngine {
         centerArtwork: ImageBitmap?,
         customBackdrop: ImageBitmap?,
     ) {
-        val bassFlash = (bands[1] * cfg.bgBassFlash * 0.28f).coerceIn(0f, 0.45f)
+        val maxFlash = if (cfg.safetyLimiterEnabled) 0.22f else 0.45f
+        val bassFlash = (bands[1] * cfg.bgBassFlash * 0.28f).coerceIn(0f, maxFlash)
 
         when (cfg.bgType) {
-            BackdropType.VOID -> {
-                drawRect(Color.Black)
-            }
-            BackdropType.TWILIGHT -> {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF040712),
-                            Color(0xFF0A142E),
-                            Color(0xFF140B29),
-                            Color(0xFF03050C),
-                        )
-                    )
-                )
-            }
+            BackdropType.VOID -> drawRect(Color.Black)
+            BackdropType.TWILIGHT -> drawRect(brush = twilightBrush)
             BackdropType.NCS -> {
-                drawRect(
-                    brush = Brush.radialGradient(
+                if (cachedBgBrush == null || cachedBgW != w || cachedBgH != h || cachedBgType != BackdropType.NCS) {
+                    cachedBgBrush = Brush.radialGradient(
                         colors = listOf(Color(0xFF0D1B3E), Color(0xFF040712), Color(0xFF010206)),
-                        center = Offset(cx, cy),
+                        center = Offset(w * 0.5f, h * 0.5f),
                         radius = max(w, h) * 0.75f
                     )
-                )
+                    cachedBgW = w
+                    cachedBgH = h
+                    cachedBgType = BackdropType.NCS
+                }
+                cachedBgBrush?.let { drawRect(brush = it) }
             }
-            BackdropType.CYBER -> {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFF070314), Color(0xFF1E0836), Color(0xFF0A1F38))
-                    )
-                )
-            }
-            BackdropType.CUSTOM -> {
-                drawRect(Color.Black)
-            }
+            BackdropType.CYBER -> drawRect(brush = cyberBrush)
+            BackdropType.CUSTOM -> drawRect(Color.Black)
         }
 
         val activeBackdrop = when {
@@ -613,12 +712,13 @@ class VisualizerEngine {
         cx: Float,
         cy: Float,
         dynamicRadius: Float,
+        maxParticleCap: Int = MAX_PARTICLES,
     ) {
-        val activeCount = cfg.particleCount.coerceIn(0, MAX_PARTICLES)
+        val activeCount = cfg.particleCount.coerceIn(0, minOf(MAX_PARTICLES, maxParticleCap))
         if (activeCount == 0) return
 
         val bass = bands[1]
-        val surge = 1f + bass * cfg.particleBassSurge
+        val surge = 1f + bass * max(0f, cfg.particleBassSurge + modOffsets[ModTarget.PARTICLE_SURGE.ordinal])
         val minDim = min(w, h)
         val dualA = VisualizerMath.parseHexColor(cfg.particleDualA)
         val dualB = VisualizerMath.parseHexColor(cfg.particleDualB)
@@ -704,7 +804,7 @@ class VisualizerEngine {
                 ParticleColorMode.DUAL -> if (p.colorIdx % 2 == 0) dualA.copy(alpha = alpha) else dualB.copy(alpha = alpha)
             }
 
-            if (cfg.particleTrail > 0.02f && p.prevX != 0f && p.prevY != 0f) {
+            if (!cfg.reduceMotion && cfg.particleTrail > 0.02f && p.prevX != 0f && p.prevY != 0f) {
                 val trailDx = (screenX - p.prevX) * (1f + cfg.particleTrail * 4.5f)
                 val trailDy = (screenY - p.prevY) * (1f + cfg.particleTrail * 4.5f)
                 drawLine(

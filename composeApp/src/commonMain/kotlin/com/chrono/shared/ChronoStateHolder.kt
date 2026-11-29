@@ -31,10 +31,12 @@ enum class InspectorCategory(val label: String) {
     RENDERING("Rendering"),
     AUDIO_RESPONSE("Audio"),
     AUDIO_BANDS("Bands"),
+    MODULATION("Matrix"),
     COLORS("Colors"),
     EMBLEM("Emblem"),
     PARTICLES("Particles"),
     BACKGROUND("Scene"),
+    SAFETY("Safety"),
     PLAYER_CONTROLS("Player"),
 }
 
@@ -98,6 +100,19 @@ class ChronoStateHolder(
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    private val _simpleMode = MutableStateFlow(false)
+    val simpleMode: StateFlow<Boolean> = _simpleMode.asStateFlow()
+
+    private val _maxParticleCap = MutableStateFlow(VisualizerConfig.MAX_PARTICLES)
+    val maxParticleCap: StateFlow<Int> = _maxParticleCap.asStateFlow()
+
+    private val undoStack = ArrayDeque<VisualizerConfig>()
+    private val redoStack = ArrayDeque<VisualizerConfig>()
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    private val _canRedo = MutableStateFlow(false)
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
     private var lastArtworkUri: String? = null
     private var lastSessionId: Int = 0
 
@@ -113,7 +128,11 @@ class ChronoStateHolder(
                 val artUri = state.currentTrack?.artworkUri
                 if (artUri != lastArtworkUri) {
                     lastArtworkUri = artUri
-                    _currentArtwork.value = artworkLoader(artUri)
+                    val art = artworkLoader(artUri)
+                    _currentArtwork.value = art
+                    if (art != null && _visualizerConfig.value.adaptiveArtworkPalette) {
+                        applyAdaptivePaletteFrom(art)
+                    }
                 }
             }
         }
@@ -156,10 +175,67 @@ class ChronoStateHolder(
         }
     }
 
+    fun setSimpleMode(simple: Boolean) {
+        _simpleMode.value = simple
+    }
+
+    fun updateThermalParticleCap(cap: Int) {
+        _maxParticleCap.value = cap.coerceIn(120, VisualizerConfig.MAX_PARTICLES)
+    }
+
+    private fun pushUndoSnapshot(prev: VisualizerConfig) {
+        if (undoStack.lastOrNull() == prev) return
+        if (undoStack.size >= 25) undoStack.removeFirst()
+        undoStack.addLast(prev)
+        redoStack.clear()
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = false
+    }
+
+    fun undoConfig() {
+        val prev = undoStack.removeLastOrNull() ?: return
+        redoStack.addLast(_visualizerConfig.value)
+        _visualizerConfig.value = prev
+        preferencesStore.saveVisualizerConfig(prev)
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = redoStack.isNotEmpty()
+    }
+
+    fun redoConfig() {
+        val next = redoStack.removeLastOrNull() ?: return
+        undoStack.addLast(_visualizerConfig.value)
+        _visualizerConfig.value = next
+        preferencesStore.saveVisualizerConfig(next)
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = redoStack.isNotEmpty()
+    }
+
+    private fun applyAdaptivePaletteFrom(bitmap: ImageBitmap) {
+        val extracted = com.chrono.visualizer.engine.ArtworkPaletteExtractor.extractHexPalette(bitmap) ?: return
+        _visualizerConfig.update { cfg ->
+            val next = cfg.copy(palette = extracted)
+            preferencesStore.saveVisualizerConfig(next)
+            next
+        }
+    }
+
     fun updateVisualizerConfig(transform: (VisualizerConfig) -> VisualizerConfig) {
         _visualizerConfig.update { prev ->
             val next = transform(prev)
-            preferencesStore.saveVisualizerConfig(next)
+            if (next != prev) {
+                pushUndoSnapshot(prev)
+                preferencesStore.saveVisualizerConfig(next)
+                if (!prev.adaptiveArtworkPalette && next.adaptiveArtworkPalette) {
+                    _currentArtwork.value?.let { art ->
+                        val extracted = com.chrono.visualizer.engine.ArtworkPaletteExtractor.extractHexPalette(art)
+                        if (extracted != null) {
+                            val withArt = next.copy(palette = extracted)
+                            preferencesStore.saveVisualizerConfig(withArt)
+                            return@update withArt
+                        }
+                    }
+                }
+            }
             next
         }
     }

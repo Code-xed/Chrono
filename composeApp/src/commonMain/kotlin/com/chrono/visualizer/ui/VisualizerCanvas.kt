@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -60,6 +61,7 @@ fun VisualizerCanvas(
     fftFrame: AudioFftFrame,
     centerArtwork: ImageBitmap?,
     customBackdrop: ImageBitmap?,
+    maxParticleCap: Int = VisualizerConfig.MAX_PARTICLES,
     onFpsUpdated: (Int) -> Unit,
     onCustomBackdropTransform: ((panXNorm: Float, panYNorm: Float, zoomFactor: Float) -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -96,7 +98,14 @@ fun VisualizerCanvas(
         (config.bgType == BackdropType.CUSTOM || config.artworkAsBackdrop) &&
         onCustomBackdropTransform != null
 
-    Canvas(
+    val effectiveCap = when (config.renderScale) {
+        com.chrono.visualizer.model.RenderScale.ONE_X -> minOf(maxParticleCap, 600)
+        com.chrono.visualizer.model.RenderScale.ONE_FIVE_X -> minOf(maxParticleCap, 1000)
+        com.chrono.visualizer.model.RenderScale.TWO_X -> maxParticleCap
+        com.chrono.visualizer.model.RenderScale.AUTO -> maxParticleCap
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .then(
@@ -113,19 +122,38 @@ fun VisualizerCanvas(
                 }
             )
     ) {
-        // Read frameTick so Compose invalidates the draw phase at display refresh rate
-        @Suppress("UNUSED_VARIABLE")
-        val tick = frameTick
-        engine.stepAndDraw(
-            scope = this,
-            cfg = config,
-            fftMagnitudes = fftFrame.magnitudes,
-            isAudioLive = fftFrame.isActive,
-            sampleRate = fftFrame.sampleRate,
-            dtSeconds = dtSeconds,
-            centerArtwork = centerArtwork,
-            customBackdrop = customBackdrop,
-        )
+        // Layer 1: Backdrop with real blur
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (config.bgBlur > 0.5f) Modifier.blur(config.bgBlur.dp) else Modifier)
+        ) {
+            @Suppress("UNUSED_VARIABLE")
+            val tick = frameTick
+            engine.stepFrame(
+                cfg = config,
+                fftFrame = fftFrame,
+                dtSeconds = dtSeconds
+            )
+            engine.drawBackdrop(
+                scope = this,
+                cfg = config,
+                centerArtwork = centerArtwork,
+                customBackdrop = customBackdrop,
+            )
+        }
+
+        // Layer 2: Razor-sharp Spectrum, Particles, Shockwaves & Emblem
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            @Suppress("UNUSED_VARIABLE")
+            val tick = frameTick
+            engine.drawForeground(
+                scope = this,
+                cfg = config,
+                centerArtwork = centerArtwork,
+                maxParticleCap = effectiveCap,
+            )
+        }
     }
 }
 

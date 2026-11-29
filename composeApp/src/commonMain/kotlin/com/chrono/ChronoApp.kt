@@ -63,6 +63,10 @@ fun ChronoApp(
     val customLogo by stateHolder.customLogo.collectAsState()
     val customBackdrop by stateHolder.customBackdrop.collectAsState()
     val toastMessage by stateHolder.toastMessage.collectAsState()
+    val simpleMode by stateHolder.simpleMode.collectAsState()
+    val canUndo by stateHolder.canUndo.collectAsState()
+    val canRedo by stateHolder.canRedo.collectAsState()
+    val maxParticleCap by stateHolder.maxParticleCap.collectAsState()
 
     var fps by remember { mutableStateOf(60) }
     var showQueueSheet by remember { mutableStateOf(false) }
@@ -93,6 +97,7 @@ fun ChronoApp(
                 fftFrame = fftFrame,
                 centerArtwork = customLogo ?: if (config.showMusicArtwork) currentArtwork else null,
                 customBackdrop = customBackdrop,
+                maxParticleCap = maxParticleCap,
                 onFpsUpdated = { fps = it },
                 onCustomBackdropTransform = { panX, panY, zoom ->
                     stateHolder.updateVisualizerConfig { cfg ->
@@ -171,6 +176,12 @@ fun ChronoApp(
                                 playerTheme = playerTheme,
                                 selectedEqIdx = selectedEqIdx,
                                 fftMagnitudes = fftFrame.magnitudes,
+                                simpleMode = simpleMode,
+                                canUndo = canUndo,
+                                canRedo = canRedo,
+                                onToggleSimpleMode = { stateHolder.setSimpleMode(it) },
+                                onUndo = { stateHolder.undoConfig() },
+                                onRedo = { stateHolder.redoConfig() },
                                 onClose = { stateHolder.setInspectorOpen(false) },
                                 onSelectCategory = { stateHolder.setActiveCategory(it) },
                                 onApplyPreset = { stateHolder.applyPreset(it) },

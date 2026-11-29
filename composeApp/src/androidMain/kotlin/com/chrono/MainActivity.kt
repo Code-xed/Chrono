@@ -1,18 +1,20 @@
 package com.chrono
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
-import com.chrono.audio.AndroidVisualizerFftSource
+import com.chrono.audio.Media3AudioProcessorFftSource
 import com.chrono.library.AndroidMediaStoreLibraryRepository
 import com.chrono.playback.AndroidMedia3PlaybackController
 import com.chrono.shared.AndroidPreferencesStore
@@ -84,7 +86,7 @@ class MainActivity : ComponentActivity() {
 
         val libraryRepo = AndroidMediaStoreLibraryRepository(applicationContext)
         val playbackController = AndroidMedia3PlaybackController(applicationContext)
-        val fftSource = AndroidVisualizerFftSource()
+        val fftSource = Media3AudioProcessorFftSource()
         val preferencesStore = AndroidPreferencesStore(applicationContext)
 
         stateHolder = ChronoStateHolder(
@@ -96,7 +98,7 @@ class MainActivity : ComponentActivity() {
         )
 
         syncPermissions()
-        if (!hasAudioStoragePermission() || !hasRecordAudioPermission()) {
+        if (!hasAudioStoragePermission()) {
             requestAllPermissions()
         }
 
@@ -124,6 +126,25 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         syncPermissions()
+        applyThermalAndBatteryGovernor()
+    }
+
+    private fun applyThermalAndBatteryGovernor() {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        var cap = com.chrono.visualizer.model.VisualizerConfig.MAX_PARTICLES
+        if (pm.isPowerSaveMode) {
+            cap = minOf(cap, 450)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            when (pm.currentThermalStatus) {
+                PowerManager.THERMAL_STATUS_MODERATE -> cap = minOf(cap, 800)
+                PowerManager.THERMAL_STATUS_SEVERE,
+                PowerManager.THERMAL_STATUS_CRITICAL,
+                PowerManager.THERMAL_STATUS_EMERGENCY -> cap = minOf(cap, 300)
+                else -> Unit
+            }
+        }
+        stateHolder.updateThermalParticleCap(cap)
     }
 
     override fun onDestroy() {
@@ -163,7 +184,6 @@ class MainActivity : ComponentActivity() {
     private fun requestAllPermissions() {
         val perms = mutableListOf(
             audioStoragePermission(),
-            Manifest.permission.RECORD_AUDIO,
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms += Manifest.permission.POST_NOTIFICATIONS
