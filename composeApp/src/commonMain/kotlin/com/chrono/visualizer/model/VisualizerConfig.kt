@@ -133,6 +133,32 @@ enum class RenderScale(val id: String, val label: String) {
 }
 
 @Serializable
+enum class VideoOrientation(val id: String, val label: String) {
+    LANDSCAPE("landscape", "Landscape"),
+    PORTRAIT("portrait", "Portrait"),
+    CUSTOM("custom", "Custom");
+
+    companion object {
+        fun fromId(id: String): VideoOrientation = entries.find { it.id == id } ?: LANDSCAPE
+    }
+}
+
+@Serializable
+data class VideoRecordingConfig(
+    val isRecording: Boolean = false,
+    val orientation: VideoOrientation = VideoOrientation.LANDSCAPE,
+    val resolutionWidth: Int = 1920,
+    val resolutionHeight: Int = 1080,
+    val frameRate: Int = 30,
+    val maxDurationMs: Long = 60000,
+    val outputPath: String = "/sdcard/ChronoVisualizerVideo.mp4"
+) {
+    companion object {
+        val DEFAULT = VideoRecordingConfig()
+    }
+}
+
+@Serializable
 enum class ModSource(val label: String) {
     SUB("Sub"),
     BASS("Bass"),
@@ -271,6 +297,7 @@ data class VisualizerConfig(
     val videoBackdropUri: String? = null,
     val autoFetchAnimatedArtwork: Boolean = false,
     val renderScale: RenderScale = RenderScale.AUTO,
+    val videoRecording: VideoRecordingConfig = VideoRecordingConfig.DEFAULT,
     // v2: Modulation Matrix, Safety & Adaptive Theming
     val modulationRoutes: List<ModulationRoute> = emptyList(),
     val safetyLimiterEnabled: Boolean = true,

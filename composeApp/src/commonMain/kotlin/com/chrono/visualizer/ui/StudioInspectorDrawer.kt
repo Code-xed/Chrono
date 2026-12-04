@@ -69,6 +69,7 @@ import com.chrono.visualizer.model.BackdropEffectMode
 import com.chrono.visualizer.model.BackdropScaleMode
 import com.chrono.visualizer.model.BackdropType
 import com.chrono.visualizer.model.BuiltinPresets
+import com.chrono.visualizer.model.VideoOrientation
 import com.chrono.visualizer.model.EmblemStyle
 import com.chrono.visualizer.model.ModCurve
 import com.chrono.visualizer.model.ModSource
@@ -1006,6 +1007,61 @@ private fun BackgroundCategory(
         }
         StudioSlider("Bass Brightness Flash", config.bgBassFlash, 0f, 1.0f, 0.05f) { v ->
             onUpdateConfig { it.copy(bgBassFlash = v) }
+        }
+    }
+
+    CollapsibleSection("Video Recording", initiallyExpanded = false) {
+        SegmentedPills(
+            options = listOf(
+                "Landscape 1080p" to "Landscape 1080p",
+                "Landscape 720p" to "Landscape 720p",
+                "Portrait 1080p" to "Portrait 1080p",
+                "Portrait 720p" to "Portrait 720p"
+            ).map { it.first to it.second },
+            selected = when {
+                config.videoRecording.orientation == VideoOrientation.LANDSCAPE -> {
+                    if (config.videoRecording.resolutionWidth >= 1080) "Landscape 1080p" else "Landscape 720p"
+                }
+                else -> {
+                    if (config.videoRecording.resolutionWidth >= 1080) "Portrait 1080p" else "Portrait 720p"
+                }
+            },
+            columns = 2,
+            onSelect = { option -> onUpdateConfig { cfg ->
+                val newOrientation = when (option) {
+                    "Landscape 1080p" -> VideoOrientation.LANDSCAPE
+                    "Landscape 720p" -> VideoOrientation.LANDSCAPE
+                    "Portrait 1080p" -> VideoOrientation.PORTRAIT
+                    "Portrait 720p" -> VideoOrientation.PORTRAIT
+                    else -> cfg.videoRecording.orientation
+                }
+                cfg.copy(videoRecording = cfg.videoRecording.copy(orientation = newOrientation))
+            } }
+        )
+
+        StudioToggle("Enable Video Recording", config.videoRecording.isRecording) { v ->
+            onUpdateConfig { cfg ->
+                val newCfg = cfg.copy(videoRecording = cfg.videoRecording.copy(isRecording = v))
+                if (v) {
+                    // TODO: Initialize video recorder
+                }
+                newCfg
+            }
+        }
+
+        if (config.videoRecording.isRecording) {
+            StudioSlider("Resolution Width", config.videoRecording.resolutionWidth.width, 480, 1920, 100) { v ->
+                onUpdateConfig { it.copy(videoRecording = it.videoRecording.copy(resolutionWidth = v)) }
+            }
+            StudioSlider("Resolution Height", config.videoRecording.resolutionHeight.height, 270, 1080, 100) { v ->
+                onUpdateConfig { it.copy(videoRecording = it.videoRecording.copy(resolutionHeight = v)) }
+            }
+            StudioSlider("Frame Rate", config.videoRecording.frameRate.toFloat(), 10f, 60f, 5f, decimals = 0) { v ->
+                onUpdateConfig { it.copy(videoRecording = it.videoRecording.copy(frameRate = v.toInt())) }
+            }
+            StudioSlider("Max Duration (s)", config.videoRecording.maxDurationMs / 1000, 10, 300, 10) { v ->
+                onUpdateConfig { it.copy(videoRecording = it.videoRecording.copy(maxDurationMs = v.toLong() * 1000)) }
+            }
         }
     }
 }

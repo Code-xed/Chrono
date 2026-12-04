@@ -3,7 +3,9 @@ package com.chrono
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,10 +22,12 @@ import com.chrono.library.AndroidMediaStoreLibraryRepository
 import com.chrono.playback.AndroidMedia3PlaybackController
 import com.chrono.shared.AndroidPreferencesStore
 import com.chrono.shared.ChronoStateHolder
+import com.chrono.visualizer.VideoRecorder
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var stateHolder: ChronoStateHolder
+    private var videoRecorder: VideoRecorder? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -137,6 +141,36 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
+
+        // Collect visualizer config changes to manage video recording
+        // This collects from the StateFlow in commonMain and manages the VideoRecorder
+        lifecycleScope.launch {
+            stateHolder.visualizerConfig.collect { config ->
+                if (config.videoRecording.isRecording && videoRecorder == null) {
+                    // Initialize and start video recording
+                    val outputFile = java.io.File("/sdcard/ChronoVisualizerVideo.mp4")
+                    videoRecorder = VideoRecorder.startRecording(
+                        visualizerConfig = config,
+                        outputFile = outputFile,
+                        onFrame = { bitmap ->
+                            // Frame captured - VideoRecorder handles encoding internally
+                        },
+                        onDone = { outputFile ->
+                            // Recording finished, video saved to outputFile
+                            videoRecorder = null
+                            stateHolder.showToast("Video saved to ${outputFile.name}")
+                        },
+                        onError = { message ->
+                            videoRecorder = null
+                            stateHolder.showToast("Recording error: $message")
+                        },
+                    )
+                } else if (!config.videoRecording.isRecording && videoRecorder != null) {
+                    // Stop recording
+                    videoRecorder = null
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -167,6 +201,7 @@ class MainActivity : ComponentActivity() {
         if (isFinishing) {
             stateHolder.release()
         }
+        videoRecorder = null
         super.onDestroy()
     }
 
