@@ -133,32 +133,6 @@ enum class RenderScale(val id: String, val label: String) {
 }
 
 @Serializable
-enum class VideoOrientation(val id: String, val label: String) {
-    LANDSCAPE("landscape", "Landscape"),
-    PORTRAIT("portrait", "Portrait"),
-    CUSTOM("custom", "Custom");
-
-    companion object {
-        fun fromId(id: String): VideoOrientation = entries.find { it.id == id } ?: LANDSCAPE
-    }
-}
-
-@Serializable
-data class VideoRecordingConfig(
-    val isRecording: Boolean = false,
-    val orientation: VideoOrientation = VideoOrientation.LANDSCAPE,
-    val resolutionWidth: Int = 1920,
-    val resolutionHeight: Int = 1080,
-    val frameRate: Int = 30,
-    val maxDurationMs: Long = 60000,
-    val outputPath: String = "/sdcard/ChronoVisualizerVideo.mp4"
-) {
-    companion object {
-        val DEFAULT = VideoRecordingConfig()
-    }
-}
-
-@Serializable
 enum class ModSource(val label: String) {
     SUB("Sub"),
     BASS("Bass"),
@@ -179,18 +153,6 @@ enum class ModCurve(val label: String) {
     EXP("Exp"),
     LOG("Log"),
     S_CURVE("S-Curve"),
-}
-
-@Serializable
-enum class ModTarget(val label: String) {
-    AMPLITUDE("Wave Amp"),
-    RADIUS("Base Radius"),
-    ROTATION("Rotation"),
-    GLOW("Glow"),
-    ZOOM("Bass Zoom"),
-    CHROMA("Chroma"),
-    PARTICLE_SURGE("Particle Surge"),
-    BLUR("Backdrop Blur"),
 }
 
 @Serializable
@@ -297,12 +259,13 @@ data class VisualizerConfig(
     val videoBackdropUri: String? = null,
     val autoFetchAnimatedArtwork: Boolean = false,
     val renderScale: RenderScale = RenderScale.AUTO,
-    val videoRecording: VideoRecordingConfig = VideoRecordingConfig.DEFAULT,
     // v2: Modulation Matrix, Safety & Adaptive Theming
     val modulationRoutes: List<ModulationRoute> = emptyList(),
     val safetyLimiterEnabled: Boolean = true,
     val reduceMotion: Boolean = false,
     val adaptiveArtworkPalette: Boolean = false,
+    // Video recording configuration
+    val videoRecording: VideoRecordingConfig = VideoRecordingConfig.DEFAULT,
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION = 2
@@ -322,5 +285,31 @@ data class VisualizerConfig(
             ParametricEqBand("highMid", "Vocal", 1200f, 1.1f, 1.2f, "#00F0FF", true),
             ParametricEqBand("highs", "Air", 6500f, 1.2f, 1.0f, "#C04DFF", true),
         )
+    }
+}
+
+@Serializable
+enum class VideoOrientation(val id: String, val label: String) {
+    LANDSCAPE("landscape", "Landscape"),
+    PORTRAIT("portrait", "Portrait"),
+    CUSTOM("custom", "Custom");
+
+    companion object {
+        fun fromId(id: String): VideoOrientation = entries.find { it.id == id } ?: LANDSCAPE
+    }
+}
+
+@Serializable
+data class VideoRecordingConfig(
+    val isRecording: Boolean = false,
+    val orientation: VideoOrientation = VideoOrientation.LANDSCAPE,
+    val resolutionWidth: Int = 1920,
+    val resolutionHeight: Int = 1080,
+    val frameRate: Int = 30,
+    val maxDurationMs: Long = 60000,
+    val outputPath: String = "/sdcard/ChronoVisualizerVideo.mp4"
+) {
+    companion object {
+        val DEFAULT = VideoRecordingConfig()
     }
 }
